@@ -1,9 +1,9 @@
 {
   "Header": {
     "Copyright": "Copyright (c) 2001 - 2026 Intel Corporation. All rights reserved.",
-    "Info": "Performance Monitoring Events for 5th Generation Intel(R) Xeon(R) Processor Scalable Family - V1.25",
-    "DatePublished": "09/10/2026",
-    "Version": "1.25",
+    "Info": "Performance Monitoring Events for 5th Generation Intel(R) Xeon(R) Processor Scalable Family - V1.26",
+    "DatePublished": "11/18/2026",
+    "Version": "1.26",
     "Legend": ""
   },
   "Events": [
