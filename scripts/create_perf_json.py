@@ -792,9 +792,14 @@ class Model:
             if isinstance(expr, metric.Function):
                 fn = cast(metric.Function, expr)
                 RewritePebsExpr(fn.lhs)
-                RewritePebsExpr(fn.rhs)
+                if fn.rhs is not None:
+                    RewritePebsExpr(fn.rhs)
+            if isinstance(expr, metric.Select):
+                sel = cast(metric.Select, expr)
+                RewritePebsExpr(sel.true_val)
+                RewritePebsExpr(sel.cond)
+                RewritePebsExpr(sel.false_val)
             return expr
-            # TODO: possibly rewrite Select and other special operators.
         return RewritePebsExpr(expr).ToPerfJson()
 
 
@@ -895,11 +900,11 @@ class Model:
             if v in ['if', 'then', 'else', 'min', 'max', 'core_wide',
                      'SMT_on', 'duration_time', 'cmask', 'umask',
                      'u', 'k', 'cpu', 'cpu_atom', 'cpu_core', 'edge',
-                     'inv', 'TSC', 'filter_opc', 'cha_0', 'event',
+                     'inv', 'eq', 'TSC', 'filter_opc', 'cha_0', 'event',
                      'imc_0', 'uncore_cha_0', 'uncore_cbo_0', 'cbox_0', 'arb', 'cbox',
                      'num_packages', 'num_cores', 'SYSTEM_TSC_FREQ',
-                     'filter_tid', 'TSC', 'cha', 'config1',
-                     'source_count', 'aggr_nr', 'slots', 'thresh', 'has_pmem',
+                     'filter_tid', 'cha', 'config1',
+                     'source_count', 'aggr_nr', 'slots', 'thresh', 'threshold', 'has_pmem',
                      'num_dies', 'num_cpus_online', 'PEBS', 'pcu_0', 'R',
                      'offcore_rsp', 'power', 'energy\\-pkg', 'energy\\-ram']:
                 continue
@@ -1216,7 +1221,7 @@ class Model:
             'GNR': 'GNR;MTL;EMR;SPR-HBM;SPR;ADL/RPL;TGL;RKL;ICX;ICL;CPX;CLX;KBLR/CFL/CML;SKX;SKL/KBL;BDX;BDW;HSX;HSW;IVT;IVB;JKT/SNB-EP;SNB'.split(';'),
             'MTL': 'MTL;ADL/RPL;TGL;RKL;ICL;KBLR/CFL/CML;SKL/KBL;BDW;HSW;IVB;SNB'.split(';'),
             'SPR': 'SPR;ADL/RPL;TGL;RKL;ICX;ICL;CPX;CLX;KBLR/CFL/CML;SKX;SKL/KBL;BDX;BDW;HSX;HSW;IVT;IVB;JKT/SNB-EP;SNB'.split(';'),
-            'SPR-HBM': 'SP-HBM;SPR;ADL/RPL;TGL;RKL;ICX;ICL;CPX;CLX;KBLR/CFL/CML;SKX;SKL/KBL;BDX;BDW;HSX;HSW;IVT;IVB;JKT/SNB-EP;SNB'.split(';'),
+            'SPR-HBM': 'SPR-HBM;SPR;ADL/RPL;TGL;RKL;ICX;ICL;CPX;CLX;KBLR/CFL/CML;SKX;SKL/KBL;BDX;BDW;HSX;HSW;IVT;IVB;JKT/SNB-EP;SNB'.split(';'),
             'EMR': 'EMR;SPR-HBM;SPR;ADL/RPL;TGL;RKL;ICX;ICL;CPX;CLX;KBLR/CFL/CML;SKX;SKL/KBL;BDX;BDW;HSX;HSW;IVT;IVB;JKT/SNB-EP;SNB'.split(';'),
             'ADL/RPL': 'ADL/RPL;TGL;RKL;ICL;KBLR/CFL/CML;SKL/KBL;BDW;HSW;IVB;SNB'.split(';'),
             'TGL': 'TGL;RKL;ICL;KBLR/CFL/CML;SKL/KBL;BDW;HSW;IVB;SNB'.split(';'),
@@ -1556,11 +1561,11 @@ class Model:
                         ],
                         'ARL': td_event_fixups + [
                             ('IDQ.MITE_UOPS:c8:i1:eq1',
-                             r'cpu_core@IDQ.MITE_UOPS\,cmask\=0x8\,inv\=0x1@'),
+                             r'cpu_core@IDQ.MITE_UOPS\,cmask\=0x8\,inv\=0x1\,eq\=0x1@'),
                             ('IDQ.DSB_UOPS:c8:i1:eq1',
-                             r'cpu_core@IDQ.DSB_UOPS\,cmask\=0x8\,inv\=0x1@'),
+                             r'cpu_core@IDQ.DSB_UOPS\,cmask\=0x8\,inv\=0x1\,eq\=0x1@'),
                             ('LSD.UOPS:c8:i1:eq1',
-                             r'cpu_core@LSD.UOPS\,cmask\=0x8\,inv\=0x1@'),
+                             r'cpu_core@LSD.UOPS\,cmask\=0x8\,inv\=0x1\,eq\=0x1@'),
                         ],
                         'BDW-DE': hsx_uncore_fixups,
                         'BDX': hsx_uncore_fixups,
@@ -1579,11 +1584,11 @@ class Model:
                         ] + td_event_fixups,
                         'DMR': [
                             ('IDQ.MITE_UOPS:c10:i1:eq1',
-                             r'cpu@IDQ.MITE_UOPS\,cmask\=0xa\,inv\=0x1@'),
+                             r'cpu@IDQ.MITE_UOPS\,cmask\=0xa\,inv\=0x1\,eq\=0x1@'),
                             ('IDQ.DSB_UOPS:c10:i1:eq1',
-                             r'cpu@IDQ.DSB_UOPS\,cmask\=0xa\,inv\=0x1@'),
+                             r'cpu@IDQ.DSB_UOPS\,cmask\=0xa\,inv\=0x1\,eq\=0x1@'),
                             ('LSD.UOPS:c10:i1:eq1',
-                             r'cpu@LSD.UOPS\,cmask\=0xa\,inv\=0x1@'),
+                             r'cpu@LSD.UOPS\,cmask\=0xa\,inv\=0x1\,eq\=0x1@'),
                             ('AMX_OPS_RETIRED.BF16:u0x1e:c1',
                              r'cpu@AMX_OPS_RETIRED.BF16\,umask\=0x1e\,cmask\=0x1@'),
                             ('UNC_CHA_CLOCKTICKS:one_unit', r'uncore_cha_0@event\=0x1@'),
@@ -1625,16 +1630,18 @@ class Model:
                             ('UNC_C_CLOCKTICKS:one_unit', r'cbox_0@event\=0x0@'),
                         ],
                         'LNL': td_event_fixups + [
-                            ('UNC_ARB_DAT_OCCUPANCY.RD:c1', r'UNC_ARB_DAT_OCCUPANCY.RD@cmask\=1@'),
+                            # mtl_uncore_arb uses adl_uncore_format_group (threshold, not cmask).
+                            ('UNC_ARB_DAT_OCCUPANCY.RD:c1', r'UNC_ARB_DAT_OCCUPANCY.RD@threshold\=1@'),
                             ('IDQ.MITE_UOPS:c8:i1:eq1',
-                             r'cpu_core@IDQ.MITE_UOPS\,cmask\=0x8\,inv\=0x1@'),
+                             r'cpu_core@IDQ.MITE_UOPS\,cmask\=0x8\,inv\=0x1\,eq\=0x1@'),
                             ('IDQ.DSB_UOPS:c8:i1:eq1',
-                             r'cpu_core@IDQ.DSB_UOPS\,cmask\=0x8\,inv\=0x1@'),
+                             r'cpu_core@IDQ.DSB_UOPS\,cmask\=0x8\,inv\=0x1\,eq\=0x1@'),
                             ('LSD.UOPS:c8:i1:eq1',
-                             r'cpu_core@LSD.UOPS\,cmask\=0x8\,inv\=0x1@'),
+                             r'cpu_core@LSD.UOPS\,cmask\=0x8\,inv\=0x1\,eq\=0x1@'),
                         ],
                         'MTL': td_event_fixups + [
-                            ('UNC_ARB_DAT_OCCUPANCY.RD:c1', r'UNC_ARB_DAT_OCCUPANCY.RD@cmask\=1@'),
+                            # mtl_uncore_arb uses adl_uncore_format_group (threshold, not cmask).
+                            ('UNC_ARB_DAT_OCCUPANCY.RD:c1', r'UNC_ARB_DAT_OCCUPANCY.RD@threshold\=1@'),
                         ],
                         'RKL': td_event_fixups + [
                             ('UNC_ARB_DAT_OCCUPANCY.RD:c1', r'UNC_ARB_DAT_OCCUPANCY.RD@cmask\=1@'),
@@ -1707,6 +1714,8 @@ class Model:
                              r')@:i1', rf'{pmu_prefix}@\1\\,inv@'),
                             (rf'{pmu_prefix}@(' + event_pattern + term_pattern +
                              r')@:e1', rf'{pmu_prefix}@\1\\,edge@'),
+                            (rf'{pmu_prefix}@(' + event_pattern + term_pattern +
+                             r')@:eq(\d+)', rf'{pmu_prefix}@\1\\,eq\\=\2@'),
                             ('(' + event_pattern + rf'):sup',
                              rf'{pmu_prefix}@\1@k'),
                             ('(' + event_pattern + rf'):user',
@@ -1719,6 +1728,8 @@ class Model:
                              rf'{pmu_prefix}@\1\\,umask\\=\2@'),
                             ('(' + event_pattern + rf'):e1',
                              rf'{pmu_prefix}@\1\\,edge@'),
+                            ('(' + event_pattern + rf'):eq(\d+)',
+                             rf'{pmu_prefix}@\1\\,eq\\=\2@'),
                         ]:
                             new_form = re.sub(match, replacement, form,
                                               flags=re.IGNORECASE)
@@ -1726,22 +1737,32 @@ class Model:
                             form = new_form
 
                     if pmu_prefix != 'cpu':
-                        for name in events:
-                            if events[name].unit.startswith('cpu') and name in form:
-                                form = re.sub(rf'(^|[^@]){name}:([a-zA-Z])',
-                                              rf'\1{pmu_prefix}@{name}@\2',
-                                              form, flags=re.IGNORECASE)
-                                form = re.sub(rf'(^|[^@]){name}([^a-zA-Z0-9_]|$)',
-                                              rf'\1{pmu_prefix}@{name}@\2',
-                                              form, flags=re.IGNORECASE)
+                        for name in sorted(events, key=len, reverse=True):
+                            ev = events[name]
+                            if getattr(ev, 'unit', None) and ev.unit.startswith('cpu') and name in form:
+                                esc = re.escape(name)
+                                form = re.sub(
+                                    rf'(?<![a-zA-Z0-9_.@]){esc}:([a-zA-Z])(?![a-zA-Z0-9_])',
+                                    rf'{pmu_prefix}@{name}@\1',
+                                    form, flags=re.IGNORECASE)
+                                form = re.sub(
+                                    rf'(?<![a-zA-Z0-9_.@]){esc}(?![a-zA-Z0-9_.@:\\])',
+                                    rf'{pmu_prefix}@{name}@',
+                                    form, flags=re.IGNORECASE)
 
                     changed = True
                     while changed:
                         changed = False
-                        m = re.search(r'\(([0-9.]+) \* ([A-Za-z_]+)\) - \(([0-9.]+) \* ([A-Za-z_]+)\)', form)
-                        if m and m.group(2) == m.group(4):
+                        m = re.search(
+                            r'(?:^|[(,+]\s*)\(([0-9.]+) \* ([A-Za-z_]+)\) - \(([0-9.]+) \* \2\)(?!\s*[*/%])',
+                            form)
+                        if m:
                             changed = True
-                            form = form.replace(m.group(0), f'{(float(m.group(1)) - float(m.group(3))):g} * {m.group(2)}')
+                            expr_start = m.start(1) - 1
+                            diff = float(m.group(1)) - float(m.group(3))
+                            form = (form[:expr_start] +
+                                    f'({diff:g} * {m.group(2)})' +
+                                    form[m.end():])
 
                     return form
 
@@ -1823,22 +1844,20 @@ class Model:
                     threshold = f'{i.name} {i.threshold}'
                 _verboseprint2(f'{i.name}/{i.form} -> {threshold}')
                 t = []
-                if '|' in threshold:
-                    threshold = '|'.join(f'({x})' for x in threshold.split('|'))
                 for tkn in threshold.split('&'):
                     tkn = tkn.strip()
                     if tkn == 'P':
                         # The parent metric is missing in cases like X87_use on HSW.
                         if i.parent_metric in thresholds:
                             t.append(f'({thresholds[i.parent_metric]})')
-                        else:
-                            t.append('1')
-                    elif tkn  == '#HighIPC':
+                    elif tkn == '#HighIPC':
                         t.append('(#HighIPC > 0.35)')
-                    else:
+                    elif '|' in tkn:
+                        or_parts = ' | '.join(f'({x.strip()})' for x in tkn.split('|'))
+                        t.append(f'({or_parts})')
+                    elif tkn:
                         t.append(f'({tkn})')
-                threshold = resolve_all(' & '.join(t), expand_metrics=False)
-                threshold = threshold.replace('& 1', '')
+                threshold = resolve_all(' & '.join(t) if t else '1', expand_metrics=False)
                 thresholds[i.name] = threshold
                 _verboseprint2(f'{i.name} -> {threshold}')
             formula = self.save_form(i.name, i.groups, form, i.desc, i.locate,
@@ -1930,8 +1949,11 @@ class Model:
             collections.defaultdict(list)
         # Maps an event's name for this model to its
         # PerfmonJsonEvent. These events aren't mutated in the code
-        # below.
+        # below. Keep per-PMU event tables so hybrid core/atom/lowpower
+        # events don't overwrite one another during metric generation.
         events: Dict[str, PerfmonJsonEvent] = {}
+        events_by_pmu: Dict[str, Dict[str, PerfmonJsonEvent]] = collections.defaultdict(dict)
+        uncore_events: Dict[str, PerfmonJsonEvent] = {}
         # Map from an event's name for this model to a dictionary
         # representing the perf json event. The dictionary events may
         # be modified by the uncore CSV file.
@@ -1970,7 +1992,7 @@ class Model:
                     if event.event_name in duplicates:
                         _verboseprint(f'Warning: Dropping duplicated {event.event_name}'
                               f' in {self.files[event_type]}\n'
-                              f'Existing: {events[event.event_name]}\n'
+                              f'Existing: {events[event.event_name.upper()]}\n'
                               f'Duplicate: {event}')
                         continue
                     duplicates.add(event.event_name)
@@ -1979,20 +2001,26 @@ class Model:
                     if per_pkg:
                         dict_event['PerPkg'] = per_pkg
                     pmon_topic_events[event.topic].append(dict_event)
-                    dict_events[event.event_name.upper()] = dict_event
-                    events[event.event_name.upper()] = event
-                if 'retire latency' in self.files:
-                    with open(self.files['retire latency'], 'r') as latency_json:
-                        event_and_latencies = json.load(latency_json)['Data']
-                        for lat_event in event_and_latencies.keys():
-                            assert lat_event in dict_events
-                            dict_events[lat_event]['RetirementLatencyMean'] = \
-                                event_and_latencies[lat_event]['MEAN']
-                            dict_events[lat_event]['RetirementLatencyMin'] = \
-                                event_and_latencies[lat_event]['MIN']
-                            dict_events[lat_event]['RetirementLatencyMax'] = \
-                                event_and_latencies[lat_event]['MAX']
+                    event_key = event.event_name.upper()
+                    dict_events[event_key] = dict_event
+                    events[event_key] = event
+                    if pmu_prefix:
+                        events_by_pmu[pmu_prefix][event_key] = event
+                    else:
+                        uncore_events[event_key] = event
                 self.count_counters(event_type, pmon_events)
+
+        if 'retire latency' in self.files:
+            with open(self.files['retire latency'], 'r') as latency_json:
+                event_and_latencies = json.load(latency_json)['Data']
+                for lat_event in event_and_latencies.keys():
+                    assert lat_event in dict_events
+                    dict_events[lat_event]['RetirementLatencyMean'] = \
+                        event_and_latencies[lat_event]['MEAN']
+                    dict_events[lat_event]['RetirementLatencyMin'] = \
+                        event_and_latencies[lat_event]['MIN']
+                    dict_events[lat_event]['RetirementLatencyMax'] = \
+                        event_and_latencies[lat_event]['MAX']
 
         if 'uncore csv' in self.files:
             _verboseprint2(f'Rewriting events with {self.files["uncore csv"]}')
@@ -2112,12 +2140,13 @@ class Model:
                                      ('e-core tma metrics', 'cpu_atom')]:
             if metric_csv_key not in self.files:
                 continue
-            pmu_prefix = unit if 'atom' in self.files else 'cpu'
+            pmu_prefix = unit if ('atom' in self.files or 'lowpower' in self.files) else 'cpu'
+            pmu_events = {**uncore_events, **events_by_pmu.get(pmu_prefix, {})}
             with open(self.files[metric_csv_key], 'r') as metric_csv:
                 csv_metrics = []
-                self.extract_tma_metrics(metric_csv, pmu_prefix, events, csv_metrics)
+                self.extract_tma_metrics(metric_csv, pmu_prefix, pmu_events, csv_metrics)
                 if unit == 'cpu_core':
-                    self.extract_extra_metrics(pmu_prefix, events, csv_metrics)
+                    self.extract_extra_metrics(pmu_prefix, pmu_events, csv_metrics)
                 csv_metrics = sorted(csv_metrics,
                                      key=lambda m: (m['Unit'] if 'Unit' in m else 'cpu',
                                                     m['MetricName'])
@@ -2133,7 +2162,7 @@ class Model:
                 if "TSC" in form:
                     if 'Unit' in m:
                         unit = m['Unit']
-                        tsc_pmu_suffix = rf"\,cpu={unit}@"
+                        tsc_pmu_suffix = rf"\,cpu\={unit}@"
                     else:
                         tsc_pmu_suffix = "@"
                     form = re.sub(r"\bTSC\b", "msr@tsc" + tsc_pmu_suffix, form)
