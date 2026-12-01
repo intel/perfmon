@@ -113,3 +113,79 @@ class TestModel(unittest.TestCase):
             'Split stores metric.'
         )
         self.assertNotIn('PublicDescription', bdw_de_by_name['tma_split_stores'])
+
+    def test_resolve_locate_with(self):
+        """Test chained ternary evaluation and CPU alias matching for Locate-with."""
+        l2_bound = (
+            'SNB/JKT ? #NA : IVB/IVT/HSW/HSX/BDW/BDX ? '
+            'MEM_LOAD_UOPS_RETIRED.L2_HIT_PS : NVL/DMR ? '
+            'MEM_LOAD_RETIRED.L2_HIT_LOCAL : MEM_LOAD_RETIRED.L2_HIT'
+        )
+        serializing = (
+            'NVL/DMR ? STALL_CORE_BOUND.SERIALIZATION : '
+            'LNL/ARL/PTL ? BE_STALLS.SCOREBOARD : '
+            'SNB/JKT/IVB/IVT/HSW/HSX/BDW/BDX ? #NA : '
+            'SKL/KBL/KBLR/CFL/SKX/CLX/CPX ? PARTIAL_RAT_STALLS.SCOREBOARD : '
+            'RESOURCE_STALLS.SCOREBOARD'
+        )
+        ms_switches = 'MTL/ADL/SPR/SPR-HBM ? FRONTEND_RETIRED.MS_FLOWS : IDQ.MS_SWITCHES'
+        emr_override = 'SPR ? EVENT.SPR : EMR ? EVENT.EMR : EVENT.DEFAULT'
+        load_op = (
+            'LNL/PTL/NVL/DMR ? UOPS_DISPATCHED.LOAD : '
+            'SNB/JKT/BDW ? #NA : ICL/ICX ? UOPS_DISPATCHED.PORT_2_3 : '
+            'UOPS_DISPATCHED.PORT_2_3_10'
+        )
+        dup_branch = 'CLX/CPX ? EVENT.FIRST : CLX/CPX/ICL ? EVENT.SECOND : EVENT.DEFAULT'
+
+        tests = [
+            ('SNB', 'SNB', l2_bound, None),
+            ('BDW', 'BDW', l2_bound, 'MEM_LOAD_UOPS_RETIRED.L2_HIT_PS'),
+            ('BDW-DE', 'BDW', l2_bound, 'MEM_LOAD_UOPS_RETIRED.L2_HIT_PS'),
+            ('DMR', 'DMR', l2_bound, 'MEM_LOAD_RETIRED.L2_HIT_LOCAL'),
+            ('GNR', 'GNR', l2_bound, 'MEM_LOAD_RETIRED.L2_HIT'),
+            ('DMR', 'DMR', serializing, 'STALL_CORE_BOUND.SERIALIZATION'),
+            ('LNL', 'LNL/ARL', serializing, 'BE_STALLS.SCOREBOARD'),
+            ('ARL', 'LNL/ARL', serializing, 'BE_STALLS.SCOREBOARD'),
+            ('BDW-DE', 'BDW', serializing, None),
+            ('SKL', 'SKL/KBL', serializing, 'PARTIAL_RAT_STALLS.SCOREBOARD'),
+            ('GNR', 'GNR', serializing, 'RESOURCE_STALLS.SCOREBOARD'),
+            ('EMR', 'EMR', ms_switches, 'FRONTEND_RETIRED.MS_FLOWS'),
+            ('EMR', 'EMR', emr_override, 'EVENT.EMR'),
+            ('ARL', 'LNL/ARL', load_op, 'UOPS_DISPATCHED.LOAD'),
+            ('CLX', 'CLX', dup_branch, 'EVENT.FIRST'),
+        ]
+        for shortname, tma_cpu, lw, expected in tests:
+            with self.subTest(shortname=shortname, lw=lw):
+                self.assertEqual(
+                    expected,
+                    Model.resolve_locate_with(shortname, tma_cpu, lw)
+                )
+
+    def test_locate_with_filtering(self):
+        """Unavailable Locate-with events are omitted from descriptions."""
+        csv_data = '\n'.join([
+            'TMA,Version,5.0-full,,,,,,,,',
+            'Key,Level1,DMR,BDW,HSW,IVB,SNB,Metric Description,Metric Group,Locate-with,Threshold',
+            'BE/Mem,Available_Metric,EVENT.A,EVENT.A,,,EVENT.A,Available metric.,UsedGroup,EVENT.A_PS;EVENT.MISSING,> 0.1',
+            'BE/Mem,Missing_Locate,EVENT.A,EVENT.A,,,EVENT.A,Metric with missing locate.,UsedGroup,EVENT.MISSING,> 0.1',
+        ]) + '\n'
+        events = {
+            'EVENT.A': object(),
+        }
+
+        bdw_de = Model('BDW-DE', 'broadwellde', 'v1', {'GenuineIntel-6-56'}, {})
+        formulas = []
+        bdw_de.extract_tma_metrics(io.StringIO(csv_data), 'cpu', events, formulas)
+        by_name = {m['MetricName']: m for m in formulas}
+
+        # Partially unavailable Locate-with keeps only available events.
+        self.assertEqual(
+            by_name['tma_available_metric']['PublicDescription'],
+            'Available metric. Sample with: EVENT.A_PS'
+        )
+        # Completely unavailable Locate-with omits "Sample with:".
+        self.assertEqual(
+            by_name['tma_missing_locate']['BriefDescription'],
+            'Metric with missing locate.'
+        )
+        self.assertNotIn('PublicDescription', by_name['tma_missing_locate'])

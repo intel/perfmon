@@ -785,6 +785,44 @@ class Model:
         desc = f'{desc} {extra}' if desc else extra
         Model.set_description(formula, desc)
 
+    @staticmethod
+    def resolve_locate_with(shortname: str, tma_cpu: str, lw: str) -> Optional[str]:
+        """Resolve a TMA Locate-with expression for the given CPU."""
+        lw = lw.strip()
+        if not lw:
+            return None
+        # Match shortname first, then any alias from tma_cpu (e.g. BDW for
+        # BDW-DE, LNL for ARL), and SPR for EMR (which shares SPR's Locate-with
+        # events when EMR is omitted from a condition).
+        cpu_names = [shortname]
+        for alias in tma_cpu.split('/'):
+            if alias not in cpu_names:
+                cpu_names.append(alias)
+        if shortname == 'EMR' and 'SPR' not in cpu_names:
+            cpu_names.append('SPR')
+
+        # Parse right-associative chained ternary expressions:
+        #   CPU1/CPU2 ? VAL1 : CPU3 ? VAL2 : DEFAULT
+        branches: list[Tuple[Set[str], str]] = []
+        cur = lw
+        while '?' in cur:
+            cond, rest = cur.split('?', 1)
+            then_part, cur = rest.split(':', 1)
+            cpus = {c.strip() for c in cond.split('/')}
+            branches.append((cpus, then_part.strip()))
+        result = cur.strip()
+
+        for cpu in cpu_names:
+            for cpus, val in branches:
+                if cpu in cpus:
+                    result = val
+                    break
+            else:
+                continue
+            break
+
+        return None if not result or result == '#NA' else result
+
     def save_form(self, name: str, group: str, form: str, desc: str, locate: str,
                   scale_unit: Optional[str], threshold: Optional[str],
                   pmu_prefix: str, events: Dict[str, PerfmonJsonEvent],
@@ -876,7 +914,18 @@ class Model:
             formula['MetricGroup'] = group
         Model.set_description(formula, desc)
         if locate:
-            Model.append_to_description(formula, f'Sample with: {locate}')
+            avail_locate = []
+            for ev in locate.split(';'):
+                ev = ev.strip()
+                if not ev or ev == '#NA':
+                    continue
+                base_ev = ev.removesuffix('_PS')
+                if base_ev in events or base_ev.upper() in events:
+                    avail_locate.append(ev)
+                else:
+                    _verboseprint2(f'Dropping unavailable Locate-with event {ev} in {name} on {self.shortname}')
+            if avail_locate:
+                Model.append_to_description(formula, f'Sample with: {";".join(avail_locate)}')
 
         # Don't group events as there can never be sufficient counters.
         no_group = 'NO_GROUP_EVENTS'
@@ -1264,16 +1313,8 @@ class Model:
                 return cell
 
             def locate_with() -> Optional[str]:
-                lw = field('Locate-with')
-                if not lw:
-                    return None
-                m = re.fullmatch(r'(.+) ? (.+) : (.+)', lw)
-                if m:
-                    if self.shortname in m.group(1):
-                        lw = m.group(2)
-                    else:
-                        lw = m.group(3)
-                return None if lw == '#NA' else lw
+                return Model.resolve_locate_with(self.shortname, tma_cpu,
+                                                 field('Locate-with'))
 
             def threshold() -> Optional[str]:
                 th = field('Threshold')
