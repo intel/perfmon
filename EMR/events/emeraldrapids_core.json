@@ -1,9 +1,9 @@
 {
   "Header": {
     "Copyright": "Copyright (c) 2001 - 2026 Intel Corporation. All rights reserved.",
-    "Info": "Performance Monitoring Events for 5th Generation Intel(R) Xeon(R) Processor Scalable Family - V1.25",
-    "DatePublished": "09/10/2026",
-    "Version": "1.25",
+    "Info": "Performance Monitoring Events for 5th Generation Intel(R) Xeon(R) Processor Scalable Family - V1.26",
+    "DatePublished": "11/18/2026",
+    "Version": "1.26",
     "Legend": ""
   },
   "Events": [
@@ -5512,7 +5512,7 @@
       "UMask": "0x02",
       "EventName": "MACHINE_CLEARS.MEMORY_ORDERING",
       "BriefDescription": "Number of machine clears due to memory ordering conflicts.",
-      "PublicDescription": "Counts the number of Machine Clears detected dye to memory ordering. Memory Ordering Machine Clears may apply when a memory read may not conform to the memory ordering rules of the x86 architecture",
+      "PublicDescription": "Counts the number of Machine Clears detected due to memory ordering. Memory Ordering Machine Clears may apply when a memory read may not conform to the memory ordering rules of the x86 architecture",
       "Counter": "0,1,2,3,4,5,6,7",
       "PEBScounters": "0,1,2,3,4,5,6,7",
       "SampleAfterValue": "100003",
