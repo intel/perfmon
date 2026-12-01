@@ -657,24 +657,29 @@ class Model:
         return ret
 
     def cstate_json(self):
+        # Matches intel_cstates_match in Linux arch/x86/events/intel/cstate.c:
+        # (cpu_matches, core_cstates, pkg_cstates, module_cstates)
         cstates = [
-            (['NHM', 'WSM'], [3, 6], [3, 6, 7]),
-            ([  'SNB', 'IVB', 'HSW', 'BDW', 'BDW-DE', 'BDX', 'SKL', 'SKX',
-                'CLX', 'CPX', 'HSX', 'IVT', 'JKT'
-              ], [3, 6, 7], [2, 3, 6, 7]),
-            (['KBL'], [3, 6, 7], [2, 3, 6, 7]),
-            (['CNL'], [1, 3, 6, 7], [2, 3, 6, 7, 8, 9, 10]),
-            (['ICL', 'TGL', 'RKL'], [6, 7], [2, 3, 6, 7, 8, 9, 10]),
-            (['CWF', 'SRF', 'ICX', 'SPR', 'EMR', 'GNR', 'DMR'], [1, 6], [2, 6]),
-            (['GRR'], [1, 6], []),
-            (['ADL', 'GRT', 'ADLN', 'MTL', 'ARL'], [1, 6, 7], [2, 3, 6, 8, 10]),
-            (['LNL', 'PTL', 'NVL'], [1, 6, 7], [2, 6, 10]),
-            (['SLM'], [1, 6], [6]),
-            (['KNL', 'KNM'], [6], [2, 3, 6]),
-            (['GLM', 'SNR'], [1, 3, 6], [2, 3, 6, 10]),
+            (['NHM', 'NHM-EP', 'NHM-EX', 'WSM', 'WSM-EP-DP', 'WSM-EP-SP', 'WSM-EX'],
+             [3, 6], [3, 6, 7], []),
+            (['SNB', 'IVB', 'HSW', 'BDW', 'BDW-DE', 'BDX', 'SKL', 'SKX',
+              'CLX', 'CPX', 'HSX', 'IVT', 'JKT'],
+             [3, 6, 7], [2, 3, 6, 7], []),
+            (['KBL', 'CML'], [3, 6, 7], [2, 3, 6, 7, 8, 9, 10], []),
+            (['CNL'], [1, 3, 6, 7], [2, 3, 6, 7, 8, 9, 10], []),
+            (['ICL', 'TGL', 'RKL'], [6, 7], [2, 3, 6, 7, 8, 9, 10], []),
+            (['ICX', 'SPR', 'EMR', 'GNR'], [1, 6], [2, 6], []),
+            (['CWF', 'SRF', 'DMR'], [1, 6], [2, 6], [6]),
+            (['GRR'], [1, 6], [], [6]),
+            (['ADL', 'RPL', 'GRT', 'ADLN', 'MTL', 'ARL'], [1, 6, 7], [2, 3, 6, 8, 10], []),
+            (['LNL', 'PTL'], [1, 6, 7], [2, 6, 10], []),
+            (['NVL'], [1, 6, 7], [2, 6, 10], [6]),
+            (['SLM'], [1, 6], [6], []),
+            (['KNL', 'KNM'], [6], [2, 3, 6], []),
+            (['GLM', 'GLP', 'SNR', 'EHL'], [1, 3, 6], [2, 3, 6, 10], []),
         ]
         result = []
-        for (cpu_matches, core_cstates, pkg_cstates) in cstates:
+        for (cpu_matches, core_cstates, pkg_cstates, module_cstates) in cstates:
             if self.shortname in cpu_matches:
                 for x in core_cstates:
                     formula = metric.ParsePerfJson(f'cstate_core@c{x}\\-residency@ / TSC')
@@ -692,6 +697,15 @@ class Model:
                         'MetricGroup': 'Power',
                         'BriefDescription': f'C{x} residency percent per package',
                         'MetricName': f'C{x}_Pkg_Residency',
+                        'ScaleUnit': '100%'
+                    })
+                for x in module_cstates:
+                    formula = metric.ParsePerfJson(f'cstate_module@c{x}\\-residency@ / TSC')
+                    result.append({
+                        'MetricExpr': formula.ToPerfJson(),
+                        'MetricGroup': 'Power',
+                        'BriefDescription': f'C{x} residency percent per module',
+                        'MetricName': f'C{x}_Module_Residency',
                         'ScaleUnit': '100%'
                     })
                 break
