@@ -202,6 +202,7 @@ def topic(event_name: str, unit: str) -> str:
             'cbox_0': 'Uncore-Cache',
             'ha': 'Uncore-Cache',
             'hac_cbo': 'Uncore-Cache',
+            'hac_cbox': 'Uncore-Cache',
             'b2cxl': 'Uncore-CXL',
             'cxlcm': 'Uncore-CXL',
             'cxldp': 'Uncore-CXL',
@@ -213,9 +214,11 @@ def topic(event_name: str, unit: str) -> str:
             'irp': 'Uncore-Interconnect',
             'm2m': 'Uncore-Interconnect',
             'mdf': 'Uncore-Interconnect',
+            'mdf_sbo': 'Uncore-Interconnect',
             'r3qpi': 'Uncore-Interconnect',
             'qpi': 'Uncore-Interconnect',
             'santa': 'Uncore-Interconnect',
+            'sbo': 'Uncore-Interconnect',
             'sca': 'Uncore-Interconnect',
             'sbox': 'Uncore-Interconnect',
             'ubox': 'Uncore-Interconnect',
@@ -308,17 +311,23 @@ class PerfmonJsonEvent:
 
     def __init__(self, shortname: str, unit: str, jd: Dict[str, str], experimental: bool):
         """Constructor passed the dictionary of parsed json values."""
-        def get(key: str) -> str:
-            drop_keys = {'0', '0x0', '0x00', 'na', 'null', 'tbd'}
+        def get(key: str) -> Optional[str]:
+            drop_keys = {'0', 'na', 'null', 'tbd'}
             result = jd.get(key)
-            # For the Counter field, value '0' is reasonable
-            if not result or result in drop_keys:
+            if not result:
                 return None
             result = re.sub(r'\xae', '(R)', result.strip())
             result = re.sub(r'\u2122', '(TM)', result)
             result = re.sub(r'\uFEFF', '', result)
             result = re.sub(r'\?\?\?', '?', result)
+            low = result.lower()
+            # For the Counter field, value '0' is reasonable (handled via jd.get('Counter')).
+            if not low or low in drop_keys or re.fullmatch(r'0x0+', low):
+                return None
             return result
+
+        def normalize_hex_prefix(val: Optional[str]) -> Optional[str]:
+            return re.sub(r'\b0X', '0x', val) if val else val
 
         self.experimental = experimental
         # Copy values we expect.
@@ -329,16 +338,16 @@ class PerfmonJsonEvent:
         self.deprecated = get('Deprecated')
         self.edge_detect = get('EdgeDetect')
         self.errata = get('Errata')
-        self.event_code = get('EventCode')
+        self.event_code = normalize_hex_prefix(get('EventCode'))
         self.ext_sel = get('ExtSel')
-        self.fc_mask = get('FCMask')
+        self.fc_mask = normalize_hex_prefix(get('FCMask'))
         self.filter = get('Filter')
-        self.filter_value = get('FILTER_VALUE')
+        self.filter_value = normalize_hex_prefix(get('FILTER_VALUE'))
         self.invert = get('Invert')
-        self.msr_index = get('MSRIndex')
-        self.msr_value = get('MSRValue')
+        self.msr_index = normalize_hex_prefix(get('MSRIndex'))
+        self.msr_value = normalize_hex_prefix(get('MSRValue'))
         self.pebs = get('PEBS')
-        self.port_mask = get('PortMask')
+        self.port_mask = normalize_hex_prefix(get('PortMask'))
         self.sample_after_value = get('SampleAfterValue')
         self.umask = get('UMask')
         self.unit = get('Unit')
@@ -353,49 +362,32 @@ class PerfmonJsonEvent:
         assert 'PerPkg' not in jd
         assert 'ScaleUnit' not in jd
 
-        # Fix up the umask.
-        # Drop additional umasks.
-        if self.umask:
-            self.umask = self.umask.split(",")[0]
-
-        # Unset UMaskExt if PortMask or FCMask are set. For future platforms
-        # PortMask and FCMask won't be present and only UMaskExt will be available.
-        umask_ext = get('UMaskExt')
-        if umask_ext is not None and int(umask_ext, 16):
-            if (self.port_mask and int(self.port_mask, 16)) or (self.fc_mask and int(self.fc_mask, 16)):
-                umask_ext = None
-
-        # Combine the umask with the umask_ext. We don't know the
-        # width of the umask as we concatenate the strings, removing
-        # "0x"
-        if umask_ext:
-            self.umask = umask_ext + self.umask[2:] if self.umask else umask_ext + "00"
-        # Normalize the umask integer.
-        if self.umask:
-            self.umask = f'0x{int(self.umask, 16):x}'
-        if self.umask == "0x0":
-            self.umask = None
-
-        # PMU (unit) fix ups.
+        # PMU (unit) fix ups matching Linux arch/x86/events/intel/ drivers.
         if self.unit is None:
             if unit != 'cpu':
                 self.unit = unit
         else:
             unit_fixups = {
                 'CBO': 'CBOX',
+                'HAC_CBO': 'HAC_CBOX',
                 'SBO': 'SBOX',
                 'QPI LL': 'QPI',
                 'UPI LL': 'UPI',
+                'iMC_DCLK': 'iMC',
             }
-            if self.unit == 'CBO' and shortname == 'DMR':
-                # DMR kernel PMU is uncore_cbo_*.
-                self.unit = 'cbo'
+            if self.unit in ('CBO', 'SBO') and shortname == 'DMR':
+                # DMR kernel PMUs are uncore_cbo_* and uncore_sbo_*; lowercase
+                # avoids jevents.py's CBO->uncore_cbox / SBO->uncore_sbox map.
+                self.unit = self.unit.lower()
+            elif self.unit == 'MDF' and shortname in ['GNR', 'SRF', 'CWF', 'GRR']:
+                # GNR/SRF/CWF/GRR kernel PMU is uncore_mdf_sbo (gnr_uncore_mdf_sbo).
+                self.unit = 'MDF_SBO'
             elif self.unit in unit_fixups:
                 self.unit = unit_fixups[self.unit]
             elif self.unit == "NCU" and self.event_name == "UNC_CLOCK.SOCKET":
                 if shortname in ['BDW', 'HSW', 'SKL']:
                     self.unit = "cbox_0"
-                elif shortname in['MTL', 'ARL']:
+                elif shortname in ['MTL', 'ARL']:
                     self.unit = "CNCU"
                 else:
                     self.unit = "CLOCK"
@@ -413,6 +405,39 @@ class PerfmonJsonEvent:
                     else:
                         assert self.event_name.endswith("C6")
                         self.filter = "occ_sel=3"
+
+        # Only QPI PMUs expose event_ext (config:0-7,21) in uncore_snbep.c.
+        # PCU and UBOX only support 8-bit event codes, so drop ExtSel elsewhere.
+        if self.unit != 'QPI':
+            self.ext_sel = None
+
+        # Fix up the umask.
+        # Drop additional umasks.
+        if self.umask:
+            self.umask = self.umask.split(",")[0].strip()
+
+        umask_val = int(self.umask, 16) if self.umask else 0
+        umask_ext = get('UMaskExt')
+        umask_ext_val = int(umask_ext, 16) if umask_ext else 0
+        extra_filter = None
+        if umask_ext_val:
+            if (self.port_mask and int(self.port_mask, 16)) or (self.fc_mask and int(self.fc_mask, 16)):
+                # IIO encodes ch_mask (PortMask) and fc_mask (FCMask) separately.
+                umask_ext_val = 0
+            elif shortname == 'DMR' and self.unit == 'CXLCM':
+                # dmr_cxlcm_uncore_formats_attr defines 8-bit umask (config:8-15)
+                # and 4-bit port_en (config:32-35) rather than an extended umask.
+                assert umask_ext_val <= 0xf, f'DMR CXLCM port_en overflow: {umask_ext}'
+                extra_filter = f'port_en=0x{umask_ext_val:x}'
+                umask_ext_val = 0
+
+        # In all Intel drivers supporting extended umask (core umask2 and uncore
+        # umask_ext*), the base UMask occupies the low 8 bits (config:8-15).
+        if umask_ext_val:
+            assert umask_val <= 0xff, f'Base UMask exceeds 8 bits with UMaskExt: {self.umask}'
+            umask_val |= umask_ext_val << 8
+        self.umask = f'0x{umask_val:x}' if umask_val else None
+
         if jd.get('CounterType') == "FREERUN":
             self.unit = f"{self.unit.lower()}_free_running"
             m = re.search(r'_MC(\d+)_', self.event_name)
@@ -447,6 +472,8 @@ class PerfmonJsonEvent:
                 self.filter = None
             elif self.filter == 'Filter1':
                 self.filter = f'config1={self.filter_value}'
+        if extra_filter:
+            self.filter = f'{self.filter},{extra_filter}' if self.filter else extra_filter
 
         # Set up brief and longer public descriptions.
         self.brief_description = get('BriefDescription')
@@ -464,8 +491,12 @@ class PerfmonJsonEvent:
 
         if "PDISTCounter" in jd:
             pdist_counter = jd.get('PDISTCounter').strip()
-            if pdist_counter != 'NA':
-                self.public_description += " Available PDIST counters: " + pdist_counter
+            is_precise = bool(self.pebs) or jd.get('Precise') == '1'
+            if pdist_counter.lower() not in ('', 'na', 'null') and (is_precise or pdist_counter != '0'):
+                if self.public_description:
+                    self.public_description += " Available PDIST counters: " + pdist_counter
+                elif self.brief_description:
+                    self.public_description = self.brief_description + " Available PDIST counters: " + pdist_counter
 
         # The public description is the longer, if it is already
         # contained within or equals the brief description then it is
@@ -524,6 +555,7 @@ class PerfmonJsonEvent:
         add_to_result('EdgeDetect', self.edge_detect)
         add_to_result('Errata', self.errata)
         add_to_result('EventCode', self.event_code)
+        add_to_result('ExtSel', self.ext_sel)
         add_to_result('FCMask', self.fc_mask)
         add_to_result('Filter', self.filter)
         add_to_result('Invert', self.invert)
@@ -633,9 +665,10 @@ class Model:
             (['KBL'], [3, 6, 7], [2, 3, 6, 7]),
             (['CNL'], [1, 3, 6, 7], [2, 3, 6, 7, 8, 9, 10]),
             (['ICL', 'TGL', 'RKL'], [6, 7], [2, 3, 6, 7, 8, 9, 10]),
-            (['CWF', 'ICX', 'SPR', 'EMR', 'GNR', 'DMR'], [1, 6], [2, 6]),
-            (['ADL', 'GRT', 'ADLN', 'GRR', 'SRF', 'MTL', 'ARL'], [1, 6, 7], [2, 3, 6, 8, 10]),
-            (['LNL'], [1, 6, 7], [2, 6, 10]),
+            (['CWF', 'SRF', 'ICX', 'SPR', 'EMR', 'GNR', 'DMR'], [1, 6], [2, 6]),
+            (['GRR'], [1, 6], []),
+            (['ADL', 'GRT', 'ADLN', 'MTL', 'ARL'], [1, 6, 7], [2, 3, 6, 8, 10]),
+            (['LNL', 'PTL', 'NVL'], [1, 6, 7], [2, 6, 10]),
             (['SLM'], [1, 6], [6]),
             (['KNL', 'KNM'], [6], [2, 3, 6]),
             (['GLM', 'SNR'], [1, 3, 6], [2, 3, 6, 10]),
@@ -1889,7 +1922,7 @@ class Model:
                 self.unit_counters[unit][type] = str(max(int(self.unit_counters[unit][type]), v))
             else:
                 self.unit_counters[unit] = {'Unit':unit, 'CountersNumFixed': '0', 'CountersNumGeneric': '0'}
-                self.unit_counters[unit][type] = v
+                self.unit_counters[unit][type] = str(v)
 
     def to_perf_json(self, outdir: Path):
         # Map from a topic to its list of events as dictionaries.
@@ -1978,35 +2011,40 @@ class Model:
                         name, umask = name.split(":")
                         umask = umask[1:]
 
-                    if name not in events or events[name].is_deprecated():
+                    orig_key = name.upper()
+                    if orig_key not in events or events[orig_key].is_deprecated():
                         temp_name = None
                         if '_H_' in name:
-                            temp_name = name.replace('_C_', '_CHA_')
-                        elif '_C_' in name:
                             temp_name = name.replace('_H_', '_CHA_')
-                        if temp_name and temp_name in events:
+                        elif '_C_' in name:
+                            temp_name = name.replace('_C_', '_CHA_')
+                        if temp_name and temp_name.upper() in events:
                             name = temp_name
+                            orig_key = name.upper()
 
-                    if name not in events:
+                    if orig_key not in events:
                         continue
 
+                    name_key = orig_key
                     if newname:
-                        topic = events[name].topic
-                        old_event = dict_events[name]
+                        topic = events[orig_key].topic
+                        old_event = dict_events[orig_key]
                         new_event = old_event.copy()
                         new_event['EventName'] = newname
-                        dict_events[newname.upper()] = new_event
+                        name_key = newname.upper()
+                        dict_events[name_key] = new_event
                         pmon_topic_events[topic].append(new_event)
                         if desc:
-                            desc += f'. Derived from {name.lower()}'
+                            desc = f'{desc.strip()}. Derived from {name.lower()}'
                         name = newname
 
                     if desc:
-                        dict_events[name]['BriefDescription'] = desc
+                        dict_events[name_key]['BriefDescription'] = desc.strip()
 
                     if filter:
                         if filter == 'Filter1':
-                            filter = f'config1={events[name].filter_value}'
+                            fv = events[orig_key].filter_value
+                            filter = f'config1={fv}' if fv else ''
                         for (before, after) in [
                             ("State=", ",filter_state="),
                             ("Match=", ",filter_opc="),
@@ -2018,26 +2056,28 @@ class Model:
                             ("fc, chnl", "")
                         ]:
                             filter = filter.replace(before, after)
-                        m = re.match(r':u[0-9xa-f]+', filter)
+                        m = re.search(r':u(0x[0-9a-f]+|[0-9a-f]+)', filter, flags=re.IGNORECASE)
                         if m:
-                            umask = f'0x{int(m.group(0)[2:], 16):x}'
+                            umask = f'0x{int(m.group(1), 16):x}'
                             filter = filter.replace(m.group(0), '')
-                        if filter.startswith(','):
-                            filter = filter[1:]
-                        if filter.endswith(','):
-                            filter = filter[:-1]
+                        filter = filter.strip(',')
                         if filter:
-                            dict_events[name]['Filter'] = filter
+                            dict_events[name_key]['Filter'] = filter
+                            # Avoid duplicate ch_mask/fc_mask when Filter overrides PortMask/FCMask.
+                            if 'ch_mask=' in filter:
+                                dict_events[name_key].pop('PortMask', None)
+                            if 'fc_mask=' in filter:
+                                dict_events[name_key].pop('FCMask', None)
 
                     if umask:
-                        dict_events[name]['UMask'] = umask
+                        dict_events[name_key]['UMask'] = umask
 
                     if scale:
                         if '(' in scale:
                             scale = scale.replace('(', '').replace(')', '')
                         else:
                             scale += 'Bytes'
-                        dict_events[name]['ScaleUnit'] = scale
+                        dict_events[name_key]['ScaleUnit'] = scale
 
                     if formula:
                         if scale:
@@ -2049,8 +2089,8 @@ class Model:
                             metric_name = re.sub(r'UNC_[A-Z]_', '', name).lower()
                         else:
                             metric_name = name
-                        dict_events[name]["MetricName"] = metric_name
-                        dict_events[name]['MetricExpr'] = formula
+                        dict_events[name_key]["MetricName"] = metric_name
+                        dict_events[name_key]['MetricExpr'] = formula
 
         for topic, events_ in pmon_topic_events.items():
             events_ = sorted(events_, key=lambda event: event['EventName'])

@@ -2,6 +2,8 @@
 # SPDX-License-Identifier: BSD-3-Clause
 
 import io
+import json
+import tempfile
 import unittest
 import sys
 from pathlib import Path
@@ -10,7 +12,7 @@ from pathlib import Path
 _script_dir = Path(__file__).resolve().parent
 sys.path.append(str(_script_dir.parent))
 
-from create_perf_json import Model
+from create_perf_json import Model, PerfmonJsonEvent
 
 class TestModel(unittest.TestCase):
 
@@ -227,3 +229,215 @@ class TestModel(unittest.TestCase):
         self.assertNotIn('tma_issueDmrOnly', bdw_de.metricgroups)
         self.assertNotIn('DroppedGroup', bdw_de.metricgroups)
         self.assertNotIn('tma_issueDropped', bdw_de.metricgroups)
+
+    def test_event_encoding_umask_ext_and_zero_filtering(self):
+        """UMaskExt uses integer shift, DMR CXLCM maps to port_en, zero masks drop."""
+        # Single-digit UMask + UMaskExt must shift by 8 bits (not string-concat to 0x14).
+        ev = PerfmonJsonEvent('GNR', None, {
+            'EventName': 'UNC_B2CMI_TEST',
+            'Unit': 'B2CMI',
+            'EventCode': '0x24',
+            'UMask': '0x4',
+            'UMaskExt': '0x00000001',
+            'PortMask': '0x0000',
+            'FCMask': '0x000',
+            'Counter': '0,1,2,3',
+            'BriefDescription': 'Test event',
+        }, False).to_perf_json()
+        self.assertEqual(ev['UMask'], '0x104')
+        self.assertNotIn('PortMask', ev)
+        self.assertNotIn('FCMask', ev)
+
+        # Zero base UMask with non-zero UMaskExt preserves UMaskExt << 8.
+        ev_zero_base = PerfmonJsonEvent('DMR', 'cpu', {
+            'EventName': 'ITLB_MISSES.STLB_HIT_2M',
+            'EventCode': '0x11',
+            'UMask': '0x00',
+            'UMaskExt': '0x01',
+            'Counter': '0,1,2,3',
+            'BriefDescription': 'Test umask2 event',
+        }, False).to_perf_json()
+        self.assertEqual(ev_zero_base['UMask'], '0x100')
+
+        # Uppercase 0X00 UMaskExt is treated as zero; uppercase 0X prefix normalized.
+        ev_upper = PerfmonJsonEvent('LNL', 'cpu_core', {
+            'EventName': 'UOPS_DISPATCHED.SHIFT',
+            'EventCode': '0XB7',
+            'UMask': '0x10',
+            'UMaskExt': '0X00',
+            'Counter': '0,1,2,3',
+            'BriefDescription': 'Test uppercase hex',
+        }, False).to_perf_json()
+        self.assertEqual(ev_upper['EventCode'], '0xB7')
+        self.assertEqual(ev_upper['UMask'], '0x10')
+
+        # DMR CXLCM uses 8-bit umask + 4-bit port_en (not extended umask).
+        ev_cxlcm = PerfmonJsonEvent('DMR', None, {
+            'EventName': 'UNC_CXLCM_RX_PACK_BUF_INSERTS.MEM_DATA',
+            'Unit': 'CXLCM',
+            'EventCode': '0x10',
+            'UMask': '0x10',
+            'UMaskExt': '0x0000000F',
+            'Counter': '0,1,2,3',
+            'BriefDescription': 'CXLCM test',
+        }, False).to_perf_json()
+        self.assertEqual(ev_cxlcm['UMask'], '0x10')
+        self.assertEqual(ev_cxlcm['Filter'], 'port_en=0xf')
+
+    def test_event_encoding_extsel_units_and_pdist(self):
+        """ExtSel emitted only on QPI, PMU units match drivers, PDIST=0 skipped on non-PEBS."""
+        # QPI emits ExtSel; PCU drops it.
+        qpi = PerfmonJsonEvent('BDX', None, {
+            'EventName': 'UNC_Q_CTO_COUNT',
+            'Unit': 'QPI LL',
+            'EventCode': '0x38',
+            'ExtSel': '1',
+            'Counter': '0,1,2,3',
+            'BriefDescription': 'QPI event',
+        }, False).to_perf_json()
+        self.assertEqual(qpi['Unit'], 'QPI')
+        self.assertEqual(qpi['ExtSel'], '1')
+
+        pcu = PerfmonJsonEvent('JKT', None, {
+            'EventName': 'UNC_P_CORE0_TRANSITION_CYCLES',
+            'Unit': 'PCU',
+            'EventCode': '0x3',
+            'ExtSel': '1',
+            'Counter': '0,1,2,3',
+            'BriefDescription': 'PCU event',
+        }, False).to_perf_json()
+        self.assertNotIn('ExtSel', pcu)
+
+        # Kernel PMU unit name fixups.
+        for short, src_unit, expected_unit in [
+            ('MTL', 'HAC_CBO', 'HAC_CBOX'),
+            ('ARL', 'HAC_CBO', 'HAC_CBOX'),
+            ('KNL', 'iMC_DCLK', 'iMC'),
+            ('GNR', 'MDF', 'MDF_SBO'),
+            ('SRF', 'MDF', 'MDF_SBO'),
+            ('SPR', 'MDF', 'MDF'),
+            ('DMR', 'SBO', 'sbo'),
+        ]:
+            ev = PerfmonJsonEvent(short, None, {
+                'EventName': 'UNC_TEST_EVENT',
+                'Unit': src_unit,
+                'EventCode': '0x01',
+                'Counter': '0,1',
+                'BriefDescription': 'Unit test',
+            }, False).to_perf_json()
+            self.assertEqual(ev['Unit'], expected_unit, f'{short} {src_unit}')
+
+        # PDISTCounter='0' omitted on non-PEBS events, kept on Precise/PEBS events.
+        non_pebs = PerfmonJsonEvent('SPR', 'cpu', {
+            'EventName': 'OCR.TEST',
+            'EventCode': '0x2A',
+            'UMask': '0x01',
+            'Precise': '0',
+            'PDISTCounter': '0',
+            'Counter': '0,1,2,3',
+            'BriefDescription': 'Non-PEBS OCR',
+            'PublicDescription': 'Non-PEBS OCR event.',
+        }, False).to_perf_json()
+        self.assertNotIn('PDIST', non_pebs.get('PublicDescription', ''))
+
+        pebs_ev = PerfmonJsonEvent('SPR', 'cpu', {
+            'EventName': 'BR_INST_RETIRED.ALL_BRANCHES',
+            'EventCode': '0xC4',
+            'Precise': '1',
+            'PDISTCounter': '0',
+            'Counter': '0,1,2,3',
+            'BriefDescription': 'PEBS branch',
+            'PublicDescription': 'PEBS branch event.',
+        }, False).to_perf_json()
+        self.assertIn('Available PDIST counters: 0', pebs_ev['PublicDescription'])
+
+    def test_cstate_and_count_counters(self):
+        """cstate_json matches cstate.c and count_counters stores strings."""
+        srf = Model('SRF', 'sierraforest', 'v1', {'GenuineIntel-6-AF'}, {})
+        self.assertEqual(
+            [m['MetricName'] for m in srf.cstate_json()],
+            ['C1_Core_Residency', 'C6_Core_Residency', 'C2_Pkg_Residency', 'C6_Pkg_Residency'],
+        )
+        grr = Model('GRR', 'grandridge', 'v1', {'GenuineIntel-6-B6'}, {})
+        self.assertEqual(
+            [m['MetricName'] for m in grr.cstate_json()],
+            ['C1_Core_Residency', 'C6_Core_Residency'],
+        )
+        for short in ('PTL', 'NVL'):
+            m = Model(short, short.lower(), 'v1', {'GenuineIntel-6-CC'}, {})
+            self.assertEqual(
+                [x['MetricName'] for x in m.cstate_json()],
+                ['C1_Core_Residency', 'C6_Core_Residency', 'C7_Core_Residency',
+                 'C2_Pkg_Residency', 'C6_Pkg_Residency', 'C10_Pkg_Residency'],
+            )
+
+        ev = PerfmonJsonEvent('SPR', 'cpu', {
+            'EventName': 'TEST.EVENT',
+            'EventCode': '0x01',
+            'Counter': '0,1,2,3',
+            'BriefDescription': 'Test',
+        }, False)
+        srf.count_counters('core', [ev])
+        self.assertIsInstance(srf.unit_counters['core']['CountersNumGeneric'], str)
+        self.assertEqual(srf.unit_counters['core']['CountersNumGeneric'], '4')
+
+    def test_uncore_csv_rewriting(self):
+        """Uncore CSV fixes _H_/_C_->_CHA_, case-insensitive lookup, and ch_mask dedup."""
+        with tempfile.TemporaryDirectory() as tmpdir:
+            tmp = Path(tmpdir)
+            uncore_json = tmp / 'uncore.json'
+            uncore_json.write_text(json.dumps({'Events': [
+                {
+                    'EventName': 'UNC_CHA_CLOCKTICKS',
+                    'Unit': 'CHA',
+                    'EventCode': '0x00',
+                    'Counter': '0,1,2,3',
+                    'BriefDescription': 'Original CHA clockticks',
+                },
+                {
+                    'EventName': 'UNC_UPI_TxL_FLITS.ALL_DATA',
+                    'Unit': 'UPI LL',
+                    'EventCode': '0x02',
+                    'UMask': '0x03',
+                    'Counter': '0,1,2,3',
+                    'BriefDescription': 'UPI flits',
+                },
+                {
+                    'EventName': 'UNC_IIO_DATA_REQ_OF_CPU.MEM_READ.PART0',
+                    'Unit': 'IIO',
+                    'EventCode': '0x83',
+                    'UMask': '0x04',
+                    'PortMask': '0x01',
+                    'FCMask': '0x07',
+                    'Counter': '0,1,2,3',
+                    'BriefDescription': 'IIO read',
+                },
+            ]}))
+            uncore_csv = tmp / 'uncore.csv'
+            uncore_csv.write_text('\n'.join([
+                'name,new_name,description,filter,scale,formula',
+                'UNC_C_CLOCKTICKS,,Updated CHA clockticks,,,',
+                'UNC_UPI_TxL_FLITS.ALL_DATA,UPI_DATA_BANDWIDTH_TX,UPI TX data,:u0xf,8,',
+                'UNC_IIO_DATA_REQ_OF_CPU.MEM_READ.PART0,LLC_MISSES.PCIE_READ,PCIe read,ch_mask=0x1f,,',
+            ]) + '\n')
+
+            model = Model('SKX', 'skylakex', 'v1', {'GenuineIntel-6-55'}, {
+                'uncore': uncore_json,
+                'uncore csv': uncore_csv,
+            })
+            outdir = tmp / 'out'
+            outdir.mkdir()
+            model.to_perf_json(outdir)
+
+            cache_evs = {e['EventName']: e for e in json.loads((outdir / 'uncore-cache.json').read_text())}
+            self.assertEqual(cache_evs['UNC_CHA_CLOCKTICKS']['BriefDescription'], 'Updated CHA clockticks')
+
+            inter_evs = {e['EventName']: e for e in json.loads((outdir / 'uncore-interconnect.json').read_text())}
+            self.assertIn('UPI_DATA_BANDWIDTH_TX', inter_evs)
+            self.assertEqual(inter_evs['UPI_DATA_BANDWIDTH_TX']['UMask'], '0xf')
+            self.assertEqual(inter_evs['UPI_DATA_BANDWIDTH_TX']['ScaleUnit'], '8Bytes')
+
+            io_evs = {e['EventName']: e for e in json.loads((outdir / 'uncore-io.json').read_text())}
+            self.assertIn('LLC_MISSES.PCIE_READ', io_evs)
+            self.assertEqual(io_evs['LLC_MISSES.PCIE_READ']['Filter'], 'ch_mask=0x1f')
+            self.assertNotIn('PortMask', io_evs['LLC_MISSES.PCIE_READ'])
