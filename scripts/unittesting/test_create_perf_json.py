@@ -189,3 +189,41 @@ class TestModel(unittest.TestCase):
             'Metric with missing locate.'
         )
         self.assertNotIn('PublicDescription', by_name['tma_missing_locate'])
+
+    def test_metricgroups_only_include_used_groups(self):
+        """metricgroups only includes groups referenced by saved metrics."""
+        csv_data = '\n'.join([
+            'TMA,Version,5.0-full,,,,,,,,,,',
+            'Key,Level1,Level2,DMR,BDW,HSW,IVB,SNB,Metric Description,Metric Group,Locate-with,Threshold',
+            'BE/Mem,Available_Metric,,EVENT.A,EVENT.A,,,EVENT.A,Available metric.,UsedGroup,,> 0.1',
+            'BE/Mem,,Child_Only_DMR,EVENT.B,,,,#NA,DMR child metric.,DmrOnlyGroup,,> 0.1; $issueDmrOnly',
+            'BE/Mem,Dropped_Metric,,EVENT.C,OFFCORE_RESPONSE.DEMAND_RFO.L3_HIT.SNOOP_HITM,,,EVENT.C,Dropped metric.,DroppedGroup,,> 0.1; $issueDropped',
+        ]) + '\n'
+        events = {
+            'EVENT.A': object(),
+            'EVENT.B': object(),
+            'EVENT.C': object(),
+        }
+
+        dmr = Model('DMR', 'diamondrapids', 'v1', {'GenuineIntel-18-1'}, {})
+        dmr.extract_tma_metrics(io.StringIO(csv_data), 'cpu', events, [])
+        self.assertIn('UsedGroup', dmr.metricgroups)
+        self.assertIn('DmrOnlyGroup', dmr.metricgroups)
+        self.assertIn('TopdownL2', dmr.metricgroups)
+        self.assertIn('tma_available_metric_group', dmr.metricgroups)
+        self.assertIn('tma_issueDmrOnly', dmr.metricgroups)
+        self.assertIn('DroppedGroup', dmr.metricgroups)
+        self.assertIn('tma_issueDropped', dmr.metricgroups)
+
+        bdw_de = Model('BDW-DE', 'broadwellde', 'v1', {'GenuineIntel-6-56'}, {})
+        bdw_de.extract_tma_metrics(io.StringIO(csv_data), 'cpu', events, [])
+        self.assertIn('UsedGroup', bdw_de.metricgroups)
+        self.assertIn('TopdownL1', bdw_de.metricgroups)
+        self.assertIn('tma_L1_group', bdw_de.metricgroups)
+        self.assertNotIn('DmrOnlyGroup', bdw_de.metricgroups)
+        self.assertNotIn('TopdownL2', bdw_de.metricgroups)
+        self.assertNotIn('tma_L2_group', bdw_de.metricgroups)
+        self.assertNotIn('tma_available_metric_group', bdw_de.metricgroups)
+        self.assertNotIn('tma_issueDmrOnly', bdw_de.metricgroups)
+        self.assertNotIn('DroppedGroup', bdw_de.metricgroups)
+        self.assertNotIn('tma_issueDropped', bdw_de.metricgroups)
