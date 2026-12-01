@@ -541,24 +541,26 @@ class PerfmonJsonEvent:
         return result
 
 def rewrite_metrics_in_terms_of_others(metrics: list[Dict[str,str]]) -> list[Dict[str,str]]:
-    parsed: list[Tuple[str, metric.Expression]] = []
+    parsed: list[Tuple[str, str, metric.Expression]] = []
     for m in metrics:
+        pmu = m.get('Unit', 'cpu')
         name = m['MetricName']
         form = m['MetricExpr']
-        parsed.append((name, metric.ParsePerfJson(form)))
+        parsed.append((pmu, name, metric.ParsePerfJson(form)))
         if name == 'tma_info_core_core_clks' and '#SMT_on' in form:
             # Add non-EBS form of CORE_CLKS to enable better
             # simplification of Valkyrie metrics.
             form = 'CPU_CLK_UNHALTED.THREAD_ANY / 2 if #SMT_on else CPU_CLK_UNHALTED.THREAD'
-            parsed.append((name, metric.ParsePerfJson(form)))
+            parsed.append((pmu, name, metric.ParsePerfJson(form)))
 
     updates = metric.RewriteMetricsInTermsOfOthers(parsed)
     if updates:
         for m in metrics:
+            pmu = m.get('Unit', 'cpu')
             name = m['MetricName']
-            if name in updates:
-                _verboseprint2(f'Updated {name} from\n"{m["MetricExpr"]}"\nto\n"{updates[name]}"')
-                m['MetricExpr'] = updates[name].ToPerfJson()
+            if (pmu, name) in updates:
+                _verboseprint2(f'Updated {name} from\n"{m["MetricExpr"]}"\nto\n"{updates[(pmu, name)]}"')
+                m['MetricExpr'] = updates[(pmu, name)].ToPerfJson()
     return metrics
 
 class Model:
@@ -713,7 +715,7 @@ class Model:
             metric.Metric('smi_cycles',
                           'Percentage of cycles spent in System Management Interrupts.',
                           metric.Select((aperf - cycles) / aperf, smi_num > 0, 0),
-                          '100%', constraint=False,
+                          '100%', constraint=metric.MetricConstraint.GROUPED_EVENTS,
                           threshold=(metric.Event('smi_cycles') > 0.10))
         ])
 
@@ -2099,8 +2101,8 @@ class Model:
 
             mg = self.tsx_json()
             if mg:
-                metrics.extend(json.loads(mg.ToPerfJson()))
-            metrics.extend(json.loads(self.smi_json().ToPerfJson()))
+                metrics.extend(mg.ToPerfJson())
+            metrics.extend(self.smi_json().ToPerfJson())
             metrics = sorted(metrics,
                              key=lambda m: (m['Unit'] if 'Unit' in m else 'cpu',
                                             m['MetricName'])
