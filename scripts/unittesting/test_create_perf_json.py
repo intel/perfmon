@@ -352,23 +352,50 @@ class TestModel(unittest.TestCase):
         self.assertIn('Available PDIST counters: 0', pebs_ev['PublicDescription'])
 
     def test_cstate_and_count_counters(self):
-        """cstate_json matches cstate.c and count_counters stores strings."""
-        srf = Model('SRF', 'sierraforest', 'v1', {'GenuineIntel-6-AF'}, {})
-        self.assertEqual(
-            [m['MetricName'] for m in srf.cstate_json()],
-            ['C1_Core_Residency', 'C6_Core_Residency', 'C2_Pkg_Residency', 'C6_Pkg_Residency'],
-        )
+        """cstate_json matches cstate.c (including module cstates) and count_counters stores strings."""
+        for short in ('SRF', 'CWF', 'DMR'):
+            m = Model(short, short.lower(), 'v1', {'GenuineIntel-6-AF'}, {})
+            cstates = m.cstate_json()
+            self.assertEqual(
+                [x['MetricName'] for x in cstates],
+                ['C1_Core_Residency', 'C6_Core_Residency',
+                 'C2_Pkg_Residency', 'C6_Pkg_Residency', 'C6_Module_Residency'],
+            )
+            self.assertEqual(
+                cstates[-1]['MetricExpr'],
+                r'cstate_module@c6\-residency@ / TSC',
+            )
         grr = Model('GRR', 'grandridge', 'v1', {'GenuineIntel-6-B6'}, {})
         self.assertEqual(
             [m['MetricName'] for m in grr.cstate_json()],
-            ['C1_Core_Residency', 'C6_Core_Residency'],
+            ['C1_Core_Residency', 'C6_Core_Residency', 'C6_Module_Residency'],
         )
-        for short in ('PTL', 'NVL'):
-            m = Model(short, short.lower(), 'v1', {'GenuineIntel-6-CC'}, {})
+        ptl = Model('PTL', 'pantherlake', 'v1', {'GenuineIntel-6-CC'}, {})
+        self.assertEqual(
+            [x['MetricName'] for x in ptl.cstate_json()],
+            ['C1_Core_Residency', 'C6_Core_Residency', 'C7_Core_Residency',
+             'C2_Pkg_Residency', 'C6_Pkg_Residency', 'C10_Pkg_Residency'],
+        )
+        nvl = Model('NVL', 'novalake', 'v1', {'GenuineIntel-18-1'}, {})
+        self.assertEqual(
+            [x['MetricName'] for x in nvl.cstate_json()],
+            ['C1_Core_Residency', 'C6_Core_Residency', 'C7_Core_Residency',
+             'C2_Pkg_Residency', 'C6_Pkg_Residency', 'C10_Pkg_Residency',
+             'C6_Module_Residency'],
+        )
+        for short in ('NHM-EP', 'WSM-EX'):
+            m = Model(short, short.lower(), 'v1', {'GenuineIntel-6-1A'}, {})
             self.assertEqual(
                 [x['MetricName'] for x in m.cstate_json()],
-                ['C1_Core_Residency', 'C6_Core_Residency', 'C7_Core_Residency',
-                 'C2_Pkg_Residency', 'C6_Pkg_Residency', 'C10_Pkg_Residency'],
+                ['C3_Core_Residency', 'C6_Core_Residency',
+                 'C3_Pkg_Residency', 'C6_Pkg_Residency', 'C7_Pkg_Residency'],
+            )
+        for short in ('GLP', 'EHL'):
+            m = Model(short, short.lower(), 'v1', {'GenuineIntel-6-96'}, {})
+            self.assertEqual(
+                [x['MetricName'] for x in m.cstate_json()],
+                ['C1_Core_Residency', 'C3_Core_Residency', 'C6_Core_Residency',
+                 'C2_Pkg_Residency', 'C3_Pkg_Residency', 'C6_Pkg_Residency', 'C10_Pkg_Residency'],
             )
 
         ev = PerfmonJsonEvent('SPR', 'cpu', {
@@ -377,9 +404,9 @@ class TestModel(unittest.TestCase):
             'Counter': '0,1,2,3',
             'BriefDescription': 'Test',
         }, False)
-        srf.count_counters('core', [ev])
-        self.assertIsInstance(srf.unit_counters['core']['CountersNumGeneric'], str)
-        self.assertEqual(srf.unit_counters['core']['CountersNumGeneric'], '4')
+        grr.count_counters('core', [ev])
+        self.assertIsInstance(grr.unit_counters['core']['CountersNumGeneric'], str)
+        self.assertEqual(grr.unit_counters['core']['CountersNumGeneric'], '4')
 
     def test_uncore_csv_rewriting(self):
         """Uncore CSV fixes _H_/_C_->_CHA_, case-insensitive lookup, and ch_mask dedup."""
