@@ -441,3 +441,108 @@ class TestModel(unittest.TestCase):
             self.assertIn('LLC_MISSES.PCIE_READ', io_evs)
             self.assertEqual(io_evs['LLC_MISSES.PCIE_READ']['Filter'], 'ch_mask=0x1f')
             self.assertNotIn('PortMask', io_evs['LLC_MISSES.PCIE_READ'])
+
+    def test_extract_pebs_formula_in_select(self):
+        """$PEBS inside if/else (Select) branches is rewritten to :R."""
+        self.assertEqual(
+            Model.extract_pebs_formula('0 if #DS else EVENT.A*$PEBS / CLKS'),
+            '(0 if #DS else EVENT.A * EVENT.A:R / CLKS)',
+        )
+        self.assertEqual(
+            Model.extract_pebs_formula('EVENT.A*$PEBS if #DS else EVENT.B*min($PEBS, 4)'),
+            '(EVENT.A * EVENT.A:R if #DS else EVENT.B * min(EVENT.B:R, 4))',
+        )
+
+    def test_metric_translation_modifiers_and_hybrid_isolation(self):
+        """Verify MTL/LNL threshold, eq1, hybrid event isolation, and escaped TSC."""
+        # MTL uses threshold=1 for UNC_ARB_DAT_OCCUPANCY.RD:c1, and ARL/LNL/DMR keep eq=0x1.
+        csv_data = '\n'.join([
+            'TMA,Version,5.0-full,,,,,,,,,,,',
+            'Key,Level1,DMR,LNL/ARL,MTL,ADL/RPL,TGL,RKL,ICL,Metric Description,Metric Group,Locate-with,Threshold',
+            'BE/Mem,Arb_Test,#NA,UNC_ARB_DAT_OCCUPANCY.RD:c1,UNC_ARB_DAT_OCCUPANCY.RD:c1,UNC_ARB_DAT_OCCUPANCY.RD:c1,,,,Arb test.,,,> 0.1',
+            'FE,Mite_Test,IDQ.MITE_UOPS:c10:i1:eq1,IDQ.MITE_UOPS:c8:i1:eq1,#NA,#NA,,,,Mite test.,,,> 0.1',
+            'FE,Dec_Test,INST_DECODED.DECODERS:c1:eq1,#NA,#NA,#NA,,,,Decoder eq test.,,,(> 0.7 | Heavy_Operations)',
+        ]) + '\n'
+        core_ev = lambda name, unit: PerfmonJsonEvent('LNL', unit, {
+            'EventName': name, 'EventCode': '0x01', 'Counter': '0,1', 'BriefDescription': name
+        }, False)
+        unc_ev = PerfmonJsonEvent('LNL', None, {
+            'EventName': 'UNC_ARB_DAT_OCCUPANCY.RD', 'Unit': 'ARB', 'EventCode': '0x80',
+            'UMask': '0x01', 'Counter': '0,1', 'BriefDescription': 'ARB'
+        }, False)
+
+        mtl = Model('MTL', 'meteorlake', 'v1', {'GenuineIntel-6-AA'}, {})
+        mtl_formulas = []
+        mtl.extract_tma_metrics(io.StringIO(csv_data), 'cpu_core', {
+            'UNC_ARB_DAT_OCCUPANCY.RD': unc_ev,
+        }, mtl_formulas)
+        self.assertEqual(
+            {m['MetricName']: m['MetricExpr'] for m in mtl_formulas}['tma_arb_test'],
+            r'UNC_ARB_DAT_OCCUPANCY.RD@threshold\=1@',
+        )
+
+        adl = Model('ADL', 'alderlake', 'v1', {'GenuineIntel-6-97'}, {})
+        adl_formulas = []
+        adl.extract_tma_metrics(io.StringIO(csv_data), 'cpu_core', {
+            'UNC_ARB_DAT_OCCUPANCY.RD': unc_ev,
+        }, adl_formulas)
+        self.assertEqual(
+            {m['MetricName']: m['MetricExpr'] for m in adl_formulas}['tma_arb_test'],
+            r'UNC_ARB_DAT_OCCUPANCY.RD@cmask\=1@',
+        )
+
+        lnl = Model('LNL', 'lunarlake', 'v1', {'GenuineIntel-6-BD'}, {})
+        lnl_formulas = []
+        lnl.extract_tma_metrics(io.StringIO(csv_data), 'cpu_core', {
+            'UNC_ARB_DAT_OCCUPANCY.RD': unc_ev,
+            'IDQ.MITE_UOPS': core_ev('IDQ.MITE_UOPS', 'cpu_core'),
+        }, lnl_formulas)
+        lnl_by_name = {m['MetricName']: m['MetricExpr'] for m in lnl_formulas}
+        self.assertEqual(lnl_by_name['tma_arb_test'], r'UNC_ARB_DAT_OCCUPANCY.RD@threshold\=1@')
+        self.assertEqual(lnl_by_name['tma_mite_test'], r'cpu_core@IDQ.MITE_UOPS\,cmask\=0x8\,inv\=0x1\,eq\=0x1@')
+
+        dmr = Model('DMR', 'diamondrapids', 'v1', {'GenuineIntel-19-1'}, {})
+        dmr_formulas = []
+        dmr.extract_tma_metrics(io.StringIO(csv_data), 'cpu', {
+            'IDQ.MITE_UOPS': core_ev('IDQ.MITE_UOPS', 'cpu'),
+            'INST_DECODED.DECODERS': core_ev('INST_DECODED.DECODERS', 'cpu'),
+        }, dmr_formulas)
+        dmr_by_name = {m['MetricName']: m['MetricExpr'] for m in dmr_formulas}
+        self.assertEqual(dmr_by_name['tma_mite_test'], r'cpu@IDQ.MITE_UOPS\,cmask\=0xa\,inv\=0x1\,eq\=0x1@')
+        self.assertEqual(dmr_by_name['tma_dec_test'], r'cpu@INST_DECODED.DECODERS\,cmask\=1\,eq\=1@')
+
+    def test_hybrid_tsc_escaping_and_pmu_isolation(self):
+        """Hybrid TSC uses escaped \\= and core/atom events do not leak across PMUs."""
+        with tempfile.TemporaryDirectory() as tmpdir:
+            tmp = Path(tmpdir)
+            core_json = tmp / 'core.json'
+            atom_json = tmp / 'atom.json'
+            tma_csv = tmp / 'tma.csv'
+            core_json.write_text(json.dumps({'Events': [
+                {'EventName': 'CPU_CLK_UNHALTED.THREAD', 'EventCode': '0x3c', 'Counter': '0,1', 'BriefDescription': 'clk'},
+                {'EventName': 'FOO', 'EventCode': '0x10', 'Counter': '0,1', 'BriefDescription': 'short name'},
+                {'EventName': 'FOO.BAR', 'EventCode': '0x11', 'Counter': '0,1', 'BriefDescription': 'dotted name'},
+            ]}))
+            atom_json.write_text(json.dumps({'Events': [
+                {'EventName': 'CPU_CLK_UNHALTED.CORE', 'EventCode': '0x3c', 'Counter': '0,1', 'BriefDescription': 'atom clk'},
+            ]}))
+            tma_csv.write_text('\n'.join([
+                'TMA,Version,5.0-full,,,,,,,',
+                'Key,Level1,MTL,ADL/RPL,TGL,RKL,ICL,Metric Description,Metric Group,Locate-with,Threshold',
+                'FE,Test_Tsc,FOO.BAR / TSC,,,,,,Test TSC metric.,Test,,',
+            ]) + '\n')
+
+            model = Model('MTL', 'meteorlake', 'v1', {'GenuineIntel-6-AA'}, {
+                'core': core_json,
+                'atom': atom_json,
+                'tma metrics': tma_csv,
+            })
+            outdir = tmp / 'out'
+            outdir.mkdir()
+            model.to_perf_json(outdir)
+
+            metrics = {m['MetricName']: m for m in json.loads((outdir / 'mtl-metrics.json').read_text())}
+            self.assertEqual(
+                metrics['tma_test_tsc']['MetricExpr'],
+                r'cpu_core@FOO.BAR@ / msr@tsc\,cpu\=cpu_core@',
+            )
