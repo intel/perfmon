@@ -763,12 +763,33 @@ class Model:
         return RewritePebsExpr(expr).ToPerfJson()
 
 
+    @staticmethod
+    def set_description(formula: Dict[str, str], desc: str):
+        desc = desc.strip()
+        if '.' in desc:
+            sdesc = re.sub(r'(?<!i\.e)\. .*', '', desc)
+            formula['BriefDescription'] = sdesc
+            if desc != sdesc:
+                formula['PublicDescription'] = desc
+            else:
+                formula.pop('PublicDescription', None)
+        else:
+            formula['BriefDescription'] = desc
+            formula.pop('PublicDescription', None)
+
+    @staticmethod
+    def append_to_description(formula: Dict[str, str], extra: str):
+        desc = formula.get('PublicDescription', formula['BriefDescription']).strip()
+        if desc and desc[-1] != '.':
+            desc += '.'
+        desc = f'{desc} {extra}' if desc else extra
+        Model.set_description(formula, desc)
+
     def save_form(self, name: str, group: str, form: str, desc: str, locate: str,
                   scale_unit: Optional[str], threshold: Optional[str],
-                  issues: list[str], pmu_prefix: str, events: Dict[str, PerfmonJsonEvent],
+                  pmu_prefix: str, events: Dict[str, PerfmonJsonEvent],
                   infoname : Dict[str, str], aux : Dict[str, str],
-                  issue_to_metrics: Dict[str, Set[str]],
-                  saved_formulas: list[Dict[str, str]]):
+                  saved_formulas: list[Dict[str, str]]) -> Optional[Dict[str, str]]:
 
         missing_events = {
             'ARL': ['L1D.REPLACEMENT', 'UNC_ARB_TRK_REQUESTS.ALL'],
@@ -780,7 +801,7 @@ class Model:
             for e in missing_events[self.shortname]:
                 if e in form and e not in events:
                     _verboseprint3(f'Dropping {self.shortname} metric {name} due to missing event {e}')
-                    return
+                    return None
         if pmu_prefix == 'cpu_atom':
             assert 'cpu_core' not in form
         if pmu_prefix == 'cpu_core':
@@ -841,23 +862,6 @@ class Model:
                 group = m['MetricGroup']
             saved_formulas.remove(m)
 
-        desc = desc.strip()
-        def append_to_desc(s: str):
-            nonlocal desc
-            if desc[-1] != '.':
-                desc += '.'
-            desc = f'{desc} {s}'
-
-        if locate:
-            append_to_desc(f'Sample with: {locate}')
-
-        if issues:
-            related = set()
-            for issue in issues:
-                related.update(issue_to_metrics[issue])
-            related.remove(name)
-            append_to_desc(f'Related metrics: {", ".join(sorted(related))}')
-
         try:
             if "$PEBS" in form:
                 form = self.extract_pebs_formula(form)
@@ -870,13 +874,9 @@ class Model:
 
         if group and len(group) > 0:
             formula['MetricGroup'] = group
-        if '.' in desc:
-            sdesc = re.sub(r'(?<!i\.e)\. .*', '', desc)
-            formula['BriefDescription'] = sdesc
-            if desc != sdesc:
-                formula['PublicDescription'] = desc
-        else:
-            formula['BriefDescription'] = desc
+        Model.set_description(formula, desc)
+        if locate:
+            Model.append_to_description(formula, f'Sample with: {locate}')
 
         # Don't group events as there can never be sufficient counters.
         no_group = 'NO_GROUP_EVENTS'
@@ -1086,6 +1086,7 @@ class Model:
             formula['MetricThreshold'] = metric.ParsePerfJson(threshold).Simplify().ToPerfJson()
 
         saved_formulas.append(formula)
+        return formula
 
 
     def extract_tma_metrics(self, csvfile: TextIO, pmu_prefix: str,
@@ -1373,7 +1374,6 @@ class Model:
                 tma_metric_name = tma_metric_name(metric_name)
                 issues = issues()
                 for issue in issues:
-                    issue_to_metrics[issue].add(tma_metric_name)
                     group = tma_issue_name(issue)
                     mgroups.append(group)
                     if group not in self.metricgroups:
@@ -1408,7 +1408,6 @@ class Model:
                                 self.metricgroups[group] = 'Grouping from Top-down Microarchitecture Analysis Metrics spreadsheet'
                     issues = issues()
                     for issue in issues:
-                        issue_to_metrics[issue].add(tma_metric_name)
                         group = tma_issue_name(issue)
                         mgroups.append(group)
                         if group not in self.metricgroups:
@@ -1435,6 +1434,7 @@ class Model:
                     aux[aux_name] = form
                     _verboseprint3(f'Adding aux {aux_name}: {form}')
 
+        saved_metrics: Dict[str, Tuple[Dict[str, str], list[str]]] = {}
         for i in info:
             form = i.form
             if form is None or form == '#NA' or form == 'N/A':
@@ -1762,9 +1762,27 @@ class Model:
                 threshold = threshold.replace('& 1', '')
                 thresholds[i.name] = threshold
                 _verboseprint2(f'{i.name} -> {threshold}')
-            self.save_form(i.name, i.groups, form, i.desc, i.locate, i.scale_unit,
-                           threshold, i.issues, pmu_prefix, events, infoname, aux,
-                           issue_to_metrics, saved_formulas)
+            formula = self.save_form(i.name, i.groups, form, i.desc, i.locate,
+                                     i.scale_unit, threshold, pmu_prefix, events,
+                                     infoname, aux, saved_formulas)
+            if formula is not None:
+                saved_metrics[i.name] = (formula, i.issues)
+
+        for name, (_, metric_issues) in saved_metrics.items():
+            for issue in metric_issues:
+                issue_to_metrics[issue].add(name)
+        for name, (formula, metric_issues) in saved_metrics.items():
+            if not metric_issues:
+                continue
+            related = set()
+            for issue in metric_issues:
+                related.update(issue_to_metrics[issue])
+            related.discard(name)
+            if related:
+                self.append_to_description(
+                    formula,
+                    f'Related metrics: {", ".join(sorted(related))}'
+                )
 
     def extract_extra_metrics(self, pmu_prefix: str, events: Dict[str, PerfmonJsonEvent],
                               saved_formulas: list[Dict[str, str]]):
@@ -1782,8 +1800,8 @@ class Model:
                             desc = desc[:-1]
                         self.save_form(em['MetricName'], em['MetricGroup'], em['MetricExpr'],
                                        desc, None, em.get('ScaleUnit'),
-                                       em.get('MetricThreshold'), [], pmu_prefix, events,
-                                       infoname={}, aux={}, issue_to_metrics={},
+                                       em.get('MetricThreshold'), pmu_prefix, events,
+                                       infoname={}, aux={},
                                        saved_formulas=saved_formulas)
 
         if any(m['MetricName'] == 'tma_info_system_socket_clks' for m in saved_formulas):
@@ -1792,9 +1810,9 @@ class Model:
             if form:
                 formula = metric.ParsePerfJson(form)
                 self.save_form('UNCORE_FREQ', 'SoC', formula.ToPerfJson(),
-                               'Uncore frequency per die [GHZ]', None, None, None, [],
+                               'Uncore frequency per die [GHZ]', None, None, None,
                                pmu_prefix, events, infoname={}, aux={},
-                               issue_to_metrics={}, saved_formulas=saved_formulas)
+                               saved_formulas=saved_formulas)
 
 
     def count_counters(self, event_type, pmon_events):
