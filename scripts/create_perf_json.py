@@ -1264,6 +1264,9 @@ class Model:
         # Map from a metric name to the metric threshold expression.
         thresholds: Dict[str, str] = {}
         issue_to_metrics: Dict[str, Set[str]] = collections.defaultdict(set)
+        # Candidate metric group descriptions; only groups present on saved
+        # metrics are copied into self.metricgroups.
+        metricgroup_descs: Dict[str, str] = {}
         found_key = False
         csvf = csv.reader(csvfile)
         for l in csvf:
@@ -1389,8 +1392,8 @@ class Model:
                 mgroups = []
                 for group in [f'TopdownL{level}', f'tma_L{level}_group']:
                     mgroups.append(group)
-                    if group not in self.metricgroups:
-                        self.metricgroups[group] = f'Metrics for top-down breakdown at level {level}'
+                    if group not in metricgroup_descs:
+                        metricgroup_descs[group] = f'Metrics for top-down breakdown at level {level}'
                 tma_perf_metric_l1_default_excludes = ['BDW' , 'BDW-DE', 'BDX',
                                                        'CLX', 'GRR', 'HSW', 'HSX',
                                                        'IVB', 'IVT', 'JKT', 'SNB',
@@ -1407,23 +1410,23 @@ class Model:
                         if not group:
                             continue
                         mgroups.append(group)
-                        if group not in self.metricgroups:
-                            self.metricgroups[group] = 'Grouping from Top-down Microarchitecture Analysis Metrics spreadsheet'
+                        if group not in metricgroup_descs:
+                            metricgroup_descs[group] = 'Grouping from Top-down Microarchitecture Analysis Metrics spreadsheet'
                 parent_metric = None
                 if level > 1:
                     parent_metric = tma_metric_name(parents[-2])
                     group = f'{parent_metric}_group'
                     mgroups.append(group)
-                    if group not in self.metricgroups:
-                        self.metricgroups[group] = f'Metrics contributing to {parent_metric} category'
+                    if group not in metricgroup_descs:
+                        metricgroup_descs[group] = f'Metrics contributing to {parent_metric} category'
                     children[parents[-2]].add(parents[-1])
                 tma_metric_name = tma_metric_name(metric_name)
                 issues = issues()
                 for issue in issues:
                     group = tma_issue_name(issue)
                     mgroups.append(group)
-                    if group not in self.metricgroups:
-                        self.metricgroups[group] = f'Metrics related by the issue {issue}'
+                    if group not in metricgroup_descs:
+                        metricgroup_descs[group] = f'Metrics related by the issue {issue}'
                 info.append(PerfMetric(
                     tma_metric_name, form,
                     field('Metric Description'), ';'.join(mgroups), locate_with(),
@@ -1450,14 +1453,14 @@ class Model:
                             if not group:
                                 continue
                             mgroups.append(group)
-                            if group not in self.metricgroups:
-                                self.metricgroups[group] = 'Grouping from Top-down Microarchitecture Analysis Metrics spreadsheet'
+                            if group not in metricgroup_descs:
+                                metricgroup_descs[group] = 'Grouping from Top-down Microarchitecture Analysis Metrics spreadsheet'
                     issues = issues()
                     for issue in issues:
                         group = tma_issue_name(issue)
                         mgroups.append(group)
-                        if group not in self.metricgroups:
-                            self.metricgroups[group] = f'Metrics related by the issue {issue}'
+                        if group not in metricgroup_descs:
+                            metricgroup_descs[group] = f'Metrics related by the issue {issue}'
                     info.append(PerfMetric(
                         tma_metric_name,
                         form,
@@ -1814,7 +1817,10 @@ class Model:
             if formula is not None:
                 saved_metrics[i.name] = (formula, i.issues)
 
-        for name, (_, metric_issues) in saved_metrics.items():
+        for name, (formula, metric_issues) in saved_metrics.items():
+            for group in formula.get('MetricGroup', '').split(';'):
+                if group and group in metricgroup_descs and group not in self.metricgroups:
+                    self.metricgroups[group] = metricgroup_descs[group]
             for issue in metric_issues:
                 issue_to_metrics[issue].add(name)
         for name, (formula, metric_issues) in saved_metrics.items():
