@@ -223,6 +223,7 @@ def topic(event_name: str, unit: str) -> str:
             'ula': 'Uncore-Interconnect',
             'upi': 'Uncore-Interconnect',
             'm3upi': 'Uncore-Interconnect',
+            'cpc': 'Uncore-IO',
             'iio': 'Uncore-IO',
             'iio_free_running': 'Uncore-IO',
             'itc': 'Uncore-IO',
