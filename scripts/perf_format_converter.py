@@ -410,10 +410,6 @@ class PerfFormatConverter:
             if "TMA" not in metric["Category"]:
                 expression = self.apply_socket_aggregation_rules(expression, metric)
 
-            # Add slots to metrics that have topdown events but not slots
-            if "topdown" in expression and "slots" not in expression:
-                    expression = "( " + expression + " ) + ( 0 * slots )"
-            
             return re.sub(r"[\s]{2,}", " ", expression.strip()).replace("TXL", "TxL")
         
         except KeyError as error:
