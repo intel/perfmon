@@ -202,6 +202,7 @@ def topic(event_name: str, unit: str) -> str:
             'cbox_0': 'Uncore-Cache',
             'ha': 'Uncore-Cache',
             'hac_cbo': 'Uncore-Cache',
+            'hac_cbox': 'Uncore-Cache',
             'b2cxl': 'Uncore-CXL',
             'cxlcm': 'Uncore-CXL',
             'cxldp': 'Uncore-CXL',
@@ -213,9 +214,11 @@ def topic(event_name: str, unit: str) -> str:
             'irp': 'Uncore-Interconnect',
             'm2m': 'Uncore-Interconnect',
             'mdf': 'Uncore-Interconnect',
+            'mdf_sbo': 'Uncore-Interconnect',
             'r3qpi': 'Uncore-Interconnect',
             'qpi': 'Uncore-Interconnect',
             'santa': 'Uncore-Interconnect',
+            'sbo': 'Uncore-Interconnect',
             'sca': 'Uncore-Interconnect',
             'sbox': 'Uncore-Interconnect',
             'ubox': 'Uncore-Interconnect',
@@ -309,17 +312,23 @@ class PerfmonJsonEvent:
 
     def __init__(self, shortname: str, unit: str, jd: Dict[str, str], experimental: bool):
         """Constructor passed the dictionary of parsed json values."""
-        def get(key: str) -> str:
-            drop_keys = {'0', '0x0', '0x00', 'na', 'null', 'tbd'}
+        def get(key: str) -> Optional[str]:
+            drop_keys = {'0', 'na', 'null', 'tbd'}
             result = jd.get(key)
-            # For the Counter field, value '0' is reasonable
-            if not result or result in drop_keys:
+            if not result:
                 return None
             result = re.sub(r'\xae', '(R)', result.strip())
             result = re.sub(r'\u2122', '(TM)', result)
             result = re.sub(r'\uFEFF', '', result)
             result = re.sub(r'\?\?\?', '?', result)
+            low = result.lower()
+            # For the Counter field, value '0' is reasonable (handled via jd.get('Counter')).
+            if not low or low in drop_keys or re.fullmatch(r'0x0+', low):
+                return None
             return result
+
+        def normalize_hex_prefix(val: Optional[str]) -> Optional[str]:
+            return re.sub(r'\b0X', '0x', val) if val else val
 
         self.experimental = experimental
         # Copy values we expect.
@@ -330,16 +339,16 @@ class PerfmonJsonEvent:
         self.deprecated = get('Deprecated')
         self.edge_detect = get('EdgeDetect')
         self.errata = get('Errata')
-        self.event_code = get('EventCode')
+        self.event_code = normalize_hex_prefix(get('EventCode'))
         self.ext_sel = get('ExtSel')
-        self.fc_mask = get('FCMask')
+        self.fc_mask = normalize_hex_prefix(get('FCMask'))
         self.filter = get('Filter')
-        self.filter_value = get('FILTER_VALUE')
+        self.filter_value = normalize_hex_prefix(get('FILTER_VALUE'))
         self.invert = get('Invert')
-        self.msr_index = get('MSRIndex')
-        self.msr_value = get('MSRValue')
+        self.msr_index = normalize_hex_prefix(get('MSRIndex'))
+        self.msr_value = normalize_hex_prefix(get('MSRValue'))
         self.pebs = get('PEBS')
-        self.port_mask = get('PortMask')
+        self.port_mask = normalize_hex_prefix(get('PortMask'))
         self.sample_after_value = get('SampleAfterValue')
         self.umask = get('UMask')
         self.unit = get('Unit')
@@ -354,49 +363,32 @@ class PerfmonJsonEvent:
         assert 'PerPkg' not in jd
         assert 'ScaleUnit' not in jd
 
-        # Fix up the umask.
-        # Drop additional umasks.
-        if self.umask:
-            self.umask = self.umask.split(",")[0]
-
-        # Unset UMaskExt if PortMask or FCMask are set. For future platforms
-        # PortMask and FCMask won't be present and only UMaskExt will be available.
-        umask_ext = get('UMaskExt')
-        if umask_ext is not None and int(umask_ext, 16):
-            if (self.port_mask and int(self.port_mask, 16)) or (self.fc_mask and int(self.fc_mask, 16)):
-                umask_ext = None
-
-        # Combine the umask with the umask_ext. We don't know the
-        # width of the umask as we concatenate the strings, removing
-        # "0x"
-        if umask_ext:
-            self.umask = umask_ext + self.umask[2:] if self.umask else umask_ext + "00"
-        # Normalize the umask integer.
-        if self.umask:
-            self.umask = f'0x{int(self.umask, 16):x}'
-        if self.umask == "0x0":
-            self.umask = None
-
-        # PMU (unit) fix ups.
+        # PMU (unit) fix ups matching Linux arch/x86/events/intel/ drivers.
         if self.unit is None:
             if unit != 'cpu':
                 self.unit = unit
         else:
             unit_fixups = {
                 'CBO': 'CBOX',
+                'HAC_CBO': 'HAC_CBOX',
                 'SBO': 'SBOX',
                 'QPI LL': 'QPI',
                 'UPI LL': 'UPI',
+                'iMC_DCLK': 'iMC',
             }
-            if self.unit == 'CBO' and shortname == 'DMR':
-                # DMR kernel PMU is uncore_cbo_*.
-                self.unit = 'cbo'
+            if self.unit in ('CBO', 'SBO') and shortname == 'DMR':
+                # DMR kernel PMUs are uncore_cbo_* and uncore_sbo_*; lowercase
+                # avoids jevents.py's CBO->uncore_cbox / SBO->uncore_sbox map.
+                self.unit = self.unit.lower()
+            elif self.unit == 'MDF' and shortname in ['GNR', 'SRF', 'CWF', 'GRR']:
+                # GNR/SRF/CWF/GRR kernel PMU is uncore_mdf_sbo (gnr_uncore_mdf_sbo).
+                self.unit = 'MDF_SBO'
             elif self.unit in unit_fixups:
                 self.unit = unit_fixups[self.unit]
             elif self.unit == "NCU" and self.event_name == "UNC_CLOCK.SOCKET":
                 if shortname in ['BDW', 'HSW', 'SKL']:
                     self.unit = "cbox_0"
-                elif shortname in['MTL', 'ARL']:
+                elif shortname in ['MTL', 'ARL']:
                     self.unit = "CNCU"
                 else:
                     self.unit = "CLOCK"
@@ -414,6 +406,39 @@ class PerfmonJsonEvent:
                     else:
                         assert self.event_name.endswith("C6")
                         self.filter = "occ_sel=3"
+
+        # Only QPI PMUs expose event_ext (config:0-7,21) in uncore_snbep.c.
+        # PCU and UBOX only support 8-bit event codes, so drop ExtSel elsewhere.
+        if self.unit != 'QPI':
+            self.ext_sel = None
+
+        # Fix up the umask.
+        # Drop additional umasks.
+        if self.umask:
+            self.umask = self.umask.split(",")[0].strip()
+
+        umask_val = int(self.umask, 16) if self.umask else 0
+        umask_ext = get('UMaskExt')
+        umask_ext_val = int(umask_ext, 16) if umask_ext else 0
+        extra_filter = None
+        if umask_ext_val:
+            if (self.port_mask and int(self.port_mask, 16)) or (self.fc_mask and int(self.fc_mask, 16)):
+                # IIO encodes ch_mask (PortMask) and fc_mask (FCMask) separately.
+                umask_ext_val = 0
+            elif shortname == 'DMR' and self.unit == 'CXLCM':
+                # dmr_cxlcm_uncore_formats_attr defines 8-bit umask (config:8-15)
+                # and 4-bit port_en (config:32-35) rather than an extended umask.
+                assert umask_ext_val <= 0xf, f'DMR CXLCM port_en overflow: {umask_ext}'
+                extra_filter = f'port_en=0x{umask_ext_val:x}'
+                umask_ext_val = 0
+
+        # In all Intel drivers supporting extended umask (core umask2 and uncore
+        # umask_ext*), the base UMask occupies the low 8 bits (config:8-15).
+        if umask_ext_val:
+            assert umask_val <= 0xff, f'Base UMask exceeds 8 bits with UMaskExt: {self.umask}'
+            umask_val |= umask_ext_val << 8
+        self.umask = f'0x{umask_val:x}' if umask_val else None
+
         if jd.get('CounterType') == "FREERUN":
             self.unit = f"{self.unit.lower()}_free_running"
             m = re.search(r'_MC(\d+)_', self.event_name)
@@ -448,6 +473,8 @@ class PerfmonJsonEvent:
                 self.filter = None
             elif self.filter == 'Filter1':
                 self.filter = f'config1={self.filter_value}'
+        if extra_filter:
+            self.filter = f'{self.filter},{extra_filter}' if self.filter else extra_filter
 
         # Set up brief and longer public descriptions.
         self.brief_description = get('BriefDescription')
@@ -465,8 +492,12 @@ class PerfmonJsonEvent:
 
         if "PDISTCounter" in jd:
             pdist_counter = jd.get('PDISTCounter').strip()
-            if pdist_counter != 'NA':
-                self.public_description += " Available PDIST counters: " + pdist_counter
+            is_precise = bool(self.pebs) or jd.get('Precise') == '1'
+            if pdist_counter.lower() not in ('', 'na', 'null') and (is_precise or pdist_counter != '0'):
+                if self.public_description:
+                    self.public_description += " Available PDIST counters: " + pdist_counter
+                elif self.brief_description:
+                    self.public_description = self.brief_description + " Available PDIST counters: " + pdist_counter
 
         # The public description is the longer, if it is already
         # contained within or equals the brief description then it is
@@ -525,6 +556,7 @@ class PerfmonJsonEvent:
         add_to_result('EdgeDetect', self.edge_detect)
         add_to_result('Errata', self.errata)
         add_to_result('EventCode', self.event_code)
+        add_to_result('ExtSel', self.ext_sel)
         add_to_result('FCMask', self.fc_mask)
         add_to_result('Filter', self.filter)
         add_to_result('Invert', self.invert)
@@ -542,24 +574,26 @@ class PerfmonJsonEvent:
         return result
 
 def rewrite_metrics_in_terms_of_others(metrics: list[Dict[str,str]]) -> list[Dict[str,str]]:
-    parsed: list[Tuple[str, metric.Expression]] = []
+    parsed: list[Tuple[str, str, metric.Expression]] = []
     for m in metrics:
+        pmu = m.get('Unit', 'cpu')
         name = m['MetricName']
         form = m['MetricExpr']
-        parsed.append((name, metric.ParsePerfJson(form)))
+        parsed.append((pmu, name, metric.ParsePerfJson(form)))
         if name == 'tma_info_core_core_clks' and '#SMT_on' in form:
             # Add non-EBS form of CORE_CLKS to enable better
             # simplification of Valkyrie metrics.
             form = 'CPU_CLK_UNHALTED.THREAD_ANY / 2 if #SMT_on else CPU_CLK_UNHALTED.THREAD'
-            parsed.append((name, metric.ParsePerfJson(form)))
+            parsed.append((pmu, name, metric.ParsePerfJson(form)))
 
     updates = metric.RewriteMetricsInTermsOfOthers(parsed)
     if updates:
         for m in metrics:
+            pmu = m.get('Unit', 'cpu')
             name = m['MetricName']
-            if name in updates:
-                _verboseprint2(f'Updated {name} from\n"{m["MetricExpr"]}"\nto\n"{updates[name]}"')
-                m['MetricExpr'] = updates[name].ToPerfJson()
+            if (pmu, name) in updates:
+                _verboseprint2(f'Updated {name} from\n"{m["MetricExpr"]}"\nto\n"{updates[(pmu, name)]}"')
+                m['MetricExpr'] = updates[(pmu, name)].ToPerfJson()
     return metrics
 
 class Model:
@@ -624,23 +658,29 @@ class Model:
         return ret
 
     def cstate_json(self):
+        # Matches intel_cstates_match in Linux arch/x86/events/intel/cstate.c:
+        # (cpu_matches, core_cstates, pkg_cstates, module_cstates)
         cstates = [
-            (['NHM', 'WSM'], [3, 6], [3, 6, 7]),
-            ([  'SNB', 'IVB', 'HSW', 'BDW', 'BDW-DE', 'BDX', 'SKL', 'SKX',
-                'CLX', 'CPX', 'HSX', 'IVT', 'JKT'
-              ], [3, 6, 7], [2, 3, 6, 7]),
-            (['KBL'], [3, 6, 7], [2, 3, 6, 7]),
-            (['CNL'], [1, 3, 6, 7], [2, 3, 6, 7, 8, 9, 10]),
-            (['ICL', 'TGL', 'RKL'], [6, 7], [2, 3, 6, 7, 8, 9, 10]),
-            (['CWF', 'ICX', 'SPR', 'EMR', 'GNR', 'DMR'], [1, 6], [2, 6]),
-            (['ADL', 'GRT', 'ADLN', 'GRR', 'SRF', 'MTL', 'ARL'], [1, 6, 7], [2, 3, 6, 8, 10]),
-            (['LNL'], [1, 6, 7], [2, 6, 10]),
-            (['SLM'], [1, 6], [6]),
-            (['KNL', 'KNM'], [6], [2, 3, 6]),
-            (['GLM', 'SNR'], [1, 3, 6], [2, 3, 6, 10]),
+            (['NHM', 'NHM-EP', 'NHM-EX', 'WSM', 'WSM-EP-DP', 'WSM-EP-SP', 'WSM-EX'],
+             [3, 6], [3, 6, 7], []),
+            (['SNB', 'IVB', 'HSW', 'BDW', 'BDW-DE', 'BDX', 'SKL', 'SKX',
+              'CLX', 'CPX', 'HSX', 'IVT', 'JKT'],
+             [3, 6, 7], [2, 3, 6, 7], []),
+            (['KBL', 'CML'], [3, 6, 7], [2, 3, 6, 7, 8, 9, 10], []),
+            (['CNL'], [1, 3, 6, 7], [2, 3, 6, 7, 8, 9, 10], []),
+            (['ICL', 'TGL', 'RKL'], [6, 7], [2, 3, 6, 7, 8, 9, 10], []),
+            (['ICX', 'SPR', 'EMR', 'GNR'], [1, 6], [2, 6], []),
+            (['CWF', 'SRF', 'DMR'], [1, 6], [2, 6], [6]),
+            (['GRR'], [1, 6], [], [6]),
+            (['ADL', 'RPL', 'GRT', 'ADLN', 'MTL', 'ARL'], [1, 6, 7], [2, 3, 6, 8, 10], []),
+            (['LNL', 'PTL'], [1, 6, 7], [2, 6, 10], []),
+            (['NVL'], [1, 6, 7], [2, 6, 10], [6]),
+            (['SLM'], [1, 6], [6], []),
+            (['KNL', 'KNM'], [6], [2, 3, 6], []),
+            (['GLM', 'GLP', 'SNR', 'EHL'], [1, 3, 6], [2, 3, 6, 10], []),
         ]
         result = []
-        for (cpu_matches, core_cstates, pkg_cstates) in cstates:
+        for (cpu_matches, core_cstates, pkg_cstates, module_cstates) in cstates:
             if self.shortname in cpu_matches:
                 for x in core_cstates:
                     formula = metric.ParsePerfJson(f'cstate_core@c{x}\\-residency@ / TSC')
@@ -658,6 +698,15 @@ class Model:
                         'MetricGroup': 'Power',
                         'BriefDescription': f'C{x} residency percent per package',
                         'MetricName': f'C{x}_Pkg_Residency',
+                        'ScaleUnit': '100%'
+                    })
+                for x in module_cstates:
+                    formula = metric.ParsePerfJson(f'cstate_module@c{x}\\-residency@ / TSC')
+                    result.append({
+                        'MetricExpr': formula.ToPerfJson(),
+                        'MetricGroup': 'Power',
+                        'BriefDescription': f'C{x} residency percent per module',
+                        'MetricName': f'C{x}_Module_Residency',
                         'ScaleUnit': '100%'
                     })
                 break
@@ -714,7 +763,7 @@ class Model:
             metric.Metric('smi_cycles',
                           'Percentage of cycles spent in System Management Interrupts.',
                           metric.Select((aperf - cycles) / aperf, smi_num > 0, 0),
-                          '100%', constraint=False,
+                          '100%', constraint=metric.MetricConstraint.GROUPED_EVENTS,
                           threshold=(metric.Event('smi_cycles') > 0.10))
         ])
 
@@ -758,18 +807,82 @@ class Model:
             if isinstance(expr, metric.Function):
                 fn = cast(metric.Function, expr)
                 RewritePebsExpr(fn.lhs)
-                RewritePebsExpr(fn.rhs)
+                if fn.rhs is not None:
+                    RewritePebsExpr(fn.rhs)
+            if isinstance(expr, metric.Select):
+                sel = cast(metric.Select, expr)
+                RewritePebsExpr(sel.true_val)
+                RewritePebsExpr(sel.cond)
+                RewritePebsExpr(sel.false_val)
             return expr
-            # TODO: possibly rewrite Select and other special operators.
         return RewritePebsExpr(expr).ToPerfJson()
 
 
+    @staticmethod
+    def set_description(formula: Dict[str, str], desc: str):
+        desc = desc.strip()
+        if '.' in desc:
+            sdesc = re.sub(r'(?<!i\.e)\. .*', '', desc)
+            formula['BriefDescription'] = sdesc
+            if desc != sdesc:
+                formula['PublicDescription'] = desc
+            else:
+                formula.pop('PublicDescription', None)
+        else:
+            formula['BriefDescription'] = desc
+            formula.pop('PublicDescription', None)
+
+    @staticmethod
+    def append_to_description(formula: Dict[str, str], extra: str):
+        desc = formula.get('PublicDescription', formula['BriefDescription']).strip()
+        if desc and desc[-1] != '.':
+            desc += '.'
+        desc = f'{desc} {extra}' if desc else extra
+        Model.set_description(formula, desc)
+
+    @staticmethod
+    def resolve_locate_with(shortname: str, tma_cpu: str, lw: str) -> Optional[str]:
+        """Resolve a TMA Locate-with expression for the given CPU."""
+        lw = lw.strip()
+        if not lw:
+            return None
+        # Match shortname first, then any alias from tma_cpu (e.g. BDW for
+        # BDW-DE, LNL for ARL), and SPR for EMR (which shares SPR's Locate-with
+        # events when EMR is omitted from a condition).
+        cpu_names = [shortname]
+        for alias in tma_cpu.split('/'):
+            if alias not in cpu_names:
+                cpu_names.append(alias)
+        if shortname == 'EMR' and 'SPR' not in cpu_names:
+            cpu_names.append('SPR')
+
+        # Parse right-associative chained ternary expressions:
+        #   CPU1/CPU2 ? VAL1 : CPU3 ? VAL2 : DEFAULT
+        branches: list[Tuple[Set[str], str]] = []
+        cur = lw
+        while '?' in cur:
+            cond, rest = cur.split('?', 1)
+            then_part, cur = rest.split(':', 1)
+            cpus = {c.strip() for c in cond.split('/')}
+            branches.append((cpus, then_part.strip()))
+        result = cur.strip()
+
+        for cpu in cpu_names:
+            for cpus, val in branches:
+                if cpu in cpus:
+                    result = val
+                    break
+            else:
+                continue
+            break
+
+        return None if not result or result == '#NA' else result
+
     def save_form(self, name: str, group: str, form: str, desc: str, locate: str,
                   scale_unit: Optional[str], threshold: Optional[str],
-                  issues: list[str], pmu_prefix: str, events: Dict[str, PerfmonJsonEvent],
+                  pmu_prefix: str, events: Dict[str, PerfmonJsonEvent],
                   infoname : Dict[str, str], aux : Dict[str, str],
-                  issue_to_metrics: Dict[str, Set[str]],
-                  saved_formulas: list[Dict[str, str]]):
+                  saved_formulas: list[Dict[str, str]]) -> Optional[Dict[str, str]]:
 
         missing_events = {
             'ARL': ['L1D.REPLACEMENT', 'UNC_ARB_TRK_REQUESTS.ALL'],
@@ -781,7 +894,7 @@ class Model:
             for e in missing_events[self.shortname]:
                 if e in form and e not in events:
                     _verboseprint3(f'Dropping {self.shortname} metric {name} due to missing event {e}')
-                    return
+                    return None
         if pmu_prefix == 'cpu_atom':
             assert 'cpu_core' not in form
         if pmu_prefix == 'cpu_core':
@@ -802,11 +915,11 @@ class Model:
             if v in ['if', 'then', 'else', 'min', 'max', 'core_wide',
                      'SMT_on', 'duration_time', 'cmask', 'umask',
                      'u', 'k', 'cpu', 'cpu_atom', 'cpu_core', 'edge',
-                     'inv', 'TSC', 'filter_opc', 'cha_0', 'event',
+                     'inv', 'eq', 'TSC', 'filter_opc', 'cha_0', 'event',
                      'imc_0', 'uncore_cha_0', 'uncore_cbo_0', 'cbox_0', 'arb', 'cbox',
                      'num_packages', 'num_cores', 'SYSTEM_TSC_FREQ',
-                     'filter_tid', 'TSC', 'cha', 'config1',
-                     'source_count', 'aggr_nr', 'slots', 'thresh', 'has_pmem',
+                     'filter_tid', 'cha', 'config1',
+                     'source_count', 'aggr_nr', 'slots', 'thresh', 'threshold', 'has_pmem',
                      'num_dies', 'num_cpus_online', 'PEBS', 'pcu_0', 'R',
                      'offcore_rsp', 'power', 'energy\\-pkg', 'energy\\-ram']:
                 continue
@@ -842,23 +955,6 @@ class Model:
                 group = m['MetricGroup']
             saved_formulas.remove(m)
 
-        desc = desc.strip()
-        def append_to_desc(s: str):
-            nonlocal desc
-            if desc[-1] != '.':
-                desc += '.'
-            desc = f'{desc} {s}'
-
-        if locate:
-            append_to_desc(f'Sample with: {locate}')
-
-        if issues:
-            related = set()
-            for issue in issues:
-                related.update(issue_to_metrics[issue])
-            related.remove(name)
-            append_to_desc(f'Related metrics: {", ".join(sorted(related))}')
-
         try:
             if "$PEBS" in form:
                 form = self.extract_pebs_formula(form)
@@ -871,13 +967,20 @@ class Model:
 
         if group and len(group) > 0:
             formula['MetricGroup'] = group
-        if '.' in desc:
-            sdesc = re.sub(r'(?<!i\.e)\. .*', '', desc)
-            formula['BriefDescription'] = sdesc
-            if desc != sdesc:
-                formula['PublicDescription'] = desc
-        else:
-            formula['BriefDescription'] = desc
+        Model.set_description(formula, desc)
+        if locate:
+            avail_locate = []
+            for ev in locate.split(';'):
+                ev = ev.strip()
+                if not ev or ev == '#NA':
+                    continue
+                base_ev = ev.removesuffix('_PS')
+                if base_ev in events or base_ev.upper() in events:
+                    avail_locate.append(ev)
+                else:
+                    _verboseprint2(f'Dropping unavailable Locate-with event {ev} in {name} on {self.shortname}')
+            if avail_locate:
+                Model.append_to_description(formula, f'Sample with: {";".join(avail_locate)}')
 
         # Don't group events as there can never be sufficient counters.
         no_group = 'NO_GROUP_EVENTS'
@@ -1087,6 +1190,7 @@ class Model:
             formula['MetricThreshold'] = metric.ParsePerfJson(threshold).Simplify().ToPerfJson()
 
         saved_formulas.append(formula)
+        return formula
 
 
     def extract_tma_metrics(self, csvfile: TextIO, pmu_prefix: str,
@@ -1132,7 +1236,7 @@ class Model:
             'GNR': 'GNR;MTL;EMR;SPR-HBM;SPR;ADL/RPL;TGL;RKL;ICX;ICL;CPX;CLX;KBLR/CFL/CML;SKX;SKL/KBL;BDX;BDW;HSX;HSW;IVT;IVB;JKT/SNB-EP;SNB'.split(';'),
             'MTL': 'MTL;ADL/RPL;TGL;RKL;ICL;KBLR/CFL/CML;SKL/KBL;BDW;HSW;IVB;SNB'.split(';'),
             'SPR': 'SPR;ADL/RPL;TGL;RKL;ICX;ICL;CPX;CLX;KBLR/CFL/CML;SKX;SKL/KBL;BDX;BDW;HSX;HSW;IVT;IVB;JKT/SNB-EP;SNB'.split(';'),
-            'SPR-HBM': 'SP-HBM;SPR;ADL/RPL;TGL;RKL;ICX;ICL;CPX;CLX;KBLR/CFL/CML;SKX;SKL/KBL;BDX;BDW;HSX;HSW;IVT;IVB;JKT/SNB-EP;SNB'.split(';'),
+            'SPR-HBM': 'SPR-HBM;SPR;ADL/RPL;TGL;RKL;ICX;ICL;CPX;CLX;KBLR/CFL/CML;SKX;SKL/KBL;BDX;BDW;HSX;HSW;IVT;IVB;JKT/SNB-EP;SNB'.split(';'),
             'EMR': 'EMR;SPR-HBM;SPR;ADL/RPL;TGL;RKL;ICX;ICL;CPX;CLX;KBLR/CFL/CML;SKX;SKL/KBL;BDX;BDW;HSX;HSW;IVT;IVB;JKT/SNB-EP;SNB'.split(';'),
             'ADL/RPL': 'ADL/RPL;TGL;RKL;ICL;KBLR/CFL/CML;SKL/KBL;BDW;HSW;IVB;SNB'.split(';'),
             'TGL': 'TGL;RKL;ICL;KBLR/CFL/CML;SKL/KBL;BDW;HSW;IVB;SNB'.split(';'),
@@ -1210,6 +1314,9 @@ class Model:
         # Map from a metric name to the metric threshold expression.
         thresholds: Dict[str, str] = {}
         issue_to_metrics: Dict[str, Set[str]] = collections.defaultdict(set)
+        # Candidate metric group descriptions; only groups present on saved
+        # metrics are copied into self.metricgroups.
+        metricgroup_descs: Dict[str, str] = {}
         found_key = False
         csvf = csv.reader(csvfile)
         for l in csvf:
@@ -1264,16 +1371,8 @@ class Model:
                 return cell
 
             def locate_with() -> Optional[str]:
-                lw = field('Locate-with')
-                if not lw:
-                    return None
-                m = re.fullmatch(r'(.+) ? (.+) : (.+)', lw)
-                if m:
-                    if self.shortname in m.group(1):
-                        lw = m.group(2)
-                    else:
-                        lw = m.group(3)
-                return None if lw == '#NA' else lw
+                return Model.resolve_locate_with(self.shortname, tma_cpu,
+                                                 field('Locate-with'))
 
             def threshold() -> Optional[str]:
                 th = field('Threshold')
@@ -1343,8 +1442,8 @@ class Model:
                 mgroups = []
                 for group in [f'TopdownL{level}', f'tma_L{level}_group']:
                     mgroups.append(group)
-                    if group not in self.metricgroups:
-                        self.metricgroups[group] = f'Metrics for top-down breakdown at level {level}'
+                    if group not in metricgroup_descs:
+                        metricgroup_descs[group] = f'Metrics for top-down breakdown at level {level}'
                 tma_perf_metric_l1_default_excludes = ['BDW' , 'BDW-DE', 'BDX',
                                                        'CLX', 'GRR', 'HSW', 'HSX',
                                                        'IVB', 'IVT', 'JKT', 'SNB',
@@ -1361,24 +1460,23 @@ class Model:
                         if not group:
                             continue
                         mgroups.append(group)
-                        if group not in self.metricgroups:
-                            self.metricgroups[group] = 'Grouping from Top-down Microarchitecture Analysis Metrics spreadsheet'
+                        if group not in metricgroup_descs:
+                            metricgroup_descs[group] = 'Grouping from Top-down Microarchitecture Analysis Metrics spreadsheet'
                 parent_metric = None
                 if level > 1:
                     parent_metric = tma_metric_name(parents[-2])
                     group = f'{parent_metric}_group'
                     mgroups.append(group)
-                    if group not in self.metricgroups:
-                        self.metricgroups[group] = f'Metrics contributing to {parent_metric} category'
+                    if group not in metricgroup_descs:
+                        metricgroup_descs[group] = f'Metrics contributing to {parent_metric} category'
                     children[parents[-2]].add(parents[-1])
                 tma_metric_name = tma_metric_name(metric_name)
                 issues = issues()
                 for issue in issues:
-                    issue_to_metrics[issue].add(tma_metric_name)
                     group = tma_issue_name(issue)
                     mgroups.append(group)
-                    if group not in self.metricgroups:
-                        self.metricgroups[group] = f'Metrics related by the issue {issue}'
+                    if group not in metricgroup_descs:
+                        metricgroup_descs[group] = f'Metrics related by the issue {issue}'
                 info.append(PerfMetric(
                     tma_metric_name, form,
                     field('Metric Description'), ';'.join(mgroups), locate_with(),
@@ -1405,15 +1503,14 @@ class Model:
                             if not group:
                                 continue
                             mgroups.append(group)
-                            if group not in self.metricgroups:
-                                self.metricgroups[group] = 'Grouping from Top-down Microarchitecture Analysis Metrics spreadsheet'
+                            if group not in metricgroup_descs:
+                                metricgroup_descs[group] = 'Grouping from Top-down Microarchitecture Analysis Metrics spreadsheet'
                     issues = issues()
                     for issue in issues:
-                        issue_to_metrics[issue].add(tma_metric_name)
                         group = tma_issue_name(issue)
                         mgroups.append(group)
-                        if group not in self.metricgroups:
-                            self.metricgroups[group] = f'Metrics related by the issue {issue}'
+                        if group not in metricgroup_descs:
+                            metricgroup_descs[group] = f'Metrics related by the issue {issue}'
                     info.append(PerfMetric(
                         tma_metric_name,
                         form,
@@ -1436,6 +1533,7 @@ class Model:
                     aux[aux_name] = form
                     _verboseprint3(f'Adding aux {aux_name}: {form}')
 
+        saved_metrics: Dict[str, Tuple[Dict[str, str], list[str]]] = {}
         for i in info:
             form = i.form
             if form is None or form == '#NA' or form == 'N/A':
@@ -1478,11 +1576,11 @@ class Model:
                         ],
                         'ARL': td_event_fixups + [
                             ('IDQ.MITE_UOPS:c8:i1:eq1',
-                             r'cpu_core@IDQ.MITE_UOPS\,cmask\=0x8\,inv\=0x1@'),
+                             r'cpu_core@IDQ.MITE_UOPS\,cmask\=0x8\,inv\=0x1\,eq\=0x1@'),
                             ('IDQ.DSB_UOPS:c8:i1:eq1',
-                             r'cpu_core@IDQ.DSB_UOPS\,cmask\=0x8\,inv\=0x1@'),
+                             r'cpu_core@IDQ.DSB_UOPS\,cmask\=0x8\,inv\=0x1\,eq\=0x1@'),
                             ('LSD.UOPS:c8:i1:eq1',
-                             r'cpu_core@LSD.UOPS\,cmask\=0x8\,inv\=0x1@'),
+                             r'cpu_core@LSD.UOPS\,cmask\=0x8\,inv\=0x1\,eq\=0x1@'),
                         ],
                         'BDW-DE': hsx_uncore_fixups,
                         'BDX': hsx_uncore_fixups,
@@ -1501,11 +1599,11 @@ class Model:
                         ] + td_event_fixups,
                         'DMR': [
                             ('IDQ.MITE_UOPS:c10:i1:eq1',
-                             r'cpu@IDQ.MITE_UOPS\,cmask\=0xa\,inv\=0x1@'),
+                             r'cpu@IDQ.MITE_UOPS\,cmask\=0xa\,inv\=0x1\,eq\=0x1@'),
                             ('IDQ.DSB_UOPS:c10:i1:eq1',
-                             r'cpu@IDQ.DSB_UOPS\,cmask\=0xa\,inv\=0x1@'),
+                             r'cpu@IDQ.DSB_UOPS\,cmask\=0xa\,inv\=0x1\,eq\=0x1@'),
                             ('LSD.UOPS:c10:i1:eq1',
-                             r'cpu@LSD.UOPS\,cmask\=0xa\,inv\=0x1@'),
+                             r'cpu@LSD.UOPS\,cmask\=0xa\,inv\=0x1\,eq\=0x1@'),
                             ('AMX_OPS_RETIRED.BF16:u0x1e:c1',
                              r'cpu@AMX_OPS_RETIRED.BF16\,umask\=0x1e\,cmask\=0x1@'),
                             ('UNC_CHA_CLOCKTICKS:one_unit', r'uncore_cha_0@event\=0x1@'),
@@ -1547,16 +1645,18 @@ class Model:
                             ('UNC_C_CLOCKTICKS:one_unit', r'cbox_0@event\=0x0@'),
                         ],
                         'LNL': td_event_fixups + [
-                            ('UNC_ARB_DAT_OCCUPANCY.RD:c1', r'UNC_ARB_DAT_OCCUPANCY.RD@cmask\=1@'),
+                            # mtl_uncore_arb uses adl_uncore_format_group (threshold, not cmask).
+                            ('UNC_ARB_DAT_OCCUPANCY.RD:c1', r'UNC_ARB_DAT_OCCUPANCY.RD@threshold\=1@'),
                             ('IDQ.MITE_UOPS:c8:i1:eq1',
-                             r'cpu_core@IDQ.MITE_UOPS\,cmask\=0x8\,inv\=0x1@'),
+                             r'cpu_core@IDQ.MITE_UOPS\,cmask\=0x8\,inv\=0x1\,eq\=0x1@'),
                             ('IDQ.DSB_UOPS:c8:i1:eq1',
-                             r'cpu_core@IDQ.DSB_UOPS\,cmask\=0x8\,inv\=0x1@'),
+                             r'cpu_core@IDQ.DSB_UOPS\,cmask\=0x8\,inv\=0x1\,eq\=0x1@'),
                             ('LSD.UOPS:c8:i1:eq1',
-                             r'cpu_core@LSD.UOPS\,cmask\=0x8\,inv\=0x1@'),
+                             r'cpu_core@LSD.UOPS\,cmask\=0x8\,inv\=0x1\,eq\=0x1@'),
                         ],
                         'MTL': td_event_fixups + [
-                            ('UNC_ARB_DAT_OCCUPANCY.RD:c1', r'UNC_ARB_DAT_OCCUPANCY.RD@cmask\=1@'),
+                            # mtl_uncore_arb uses adl_uncore_format_group (threshold, not cmask).
+                            ('UNC_ARB_DAT_OCCUPANCY.RD:c1', r'UNC_ARB_DAT_OCCUPANCY.RD@threshold\=1@'),
                         ],
                         'RKL': td_event_fixups + [
                             ('UNC_ARB_DAT_OCCUPANCY.RD:c1', r'UNC_ARB_DAT_OCCUPANCY.RD@cmask\=1@'),
@@ -1629,6 +1729,8 @@ class Model:
                              r')@:i1', rf'{pmu_prefix}@\1\\,inv@'),
                             (rf'{pmu_prefix}@(' + event_pattern + term_pattern +
                              r')@:e1', rf'{pmu_prefix}@\1\\,edge@'),
+                            (rf'{pmu_prefix}@(' + event_pattern + term_pattern +
+                             r')@:eq(\d+)', rf'{pmu_prefix}@\1\\,eq\\=\2@'),
                             ('(' + event_pattern + rf'):sup',
                              rf'{pmu_prefix}@\1@k'),
                             ('(' + event_pattern + rf'):user',
@@ -1641,6 +1743,8 @@ class Model:
                              rf'{pmu_prefix}@\1\\,umask\\=\2@'),
                             ('(' + event_pattern + rf'):e1',
                              rf'{pmu_prefix}@\1\\,edge@'),
+                            ('(' + event_pattern + rf'):eq(\d+)',
+                             rf'{pmu_prefix}@\1\\,eq\\=\2@'),
                         ]:
                             new_form = re.sub(match, replacement, form,
                                               flags=re.IGNORECASE)
@@ -1648,22 +1752,32 @@ class Model:
                             form = new_form
 
                     if pmu_prefix != 'cpu':
-                        for name in events:
-                            if events[name].unit.startswith('cpu') and name in form:
-                                form = re.sub(rf'(^|[^@]){name}:([a-zA-Z])',
-                                              rf'\1{pmu_prefix}@{name}@\2',
-                                              form, flags=re.IGNORECASE)
-                                form = re.sub(rf'(^|[^@]){name}([^a-zA-Z0-9_]|$)',
-                                              rf'\1{pmu_prefix}@{name}@\2',
-                                              form, flags=re.IGNORECASE)
+                        for name in sorted(events, key=len, reverse=True):
+                            ev = events[name]
+                            if getattr(ev, 'unit', None) and ev.unit.startswith('cpu') and name in form:
+                                esc = re.escape(name)
+                                form = re.sub(
+                                    rf'(?<![a-zA-Z0-9_.@]){esc}:([a-zA-Z])(?![a-zA-Z0-9_])',
+                                    rf'{pmu_prefix}@{name}@\1',
+                                    form, flags=re.IGNORECASE)
+                                form = re.sub(
+                                    rf'(?<![a-zA-Z0-9_.@]){esc}(?![a-zA-Z0-9_.@:\\])',
+                                    rf'{pmu_prefix}@{name}@',
+                                    form, flags=re.IGNORECASE)
 
                     changed = True
                     while changed:
                         changed = False
-                        m = re.search(r'\(([0-9.]+) \* ([A-Za-z_]+)\) - \(([0-9.]+) \* ([A-Za-z_]+)\)', form)
-                        if m and m.group(2) == m.group(4):
+                        m = re.search(
+                            r'(?:^|[(,+]\s*)\(([0-9.]+) \* ([A-Za-z_]+)\) - \(([0-9.]+) \* \2\)(?!\s*[*/%])',
+                            form)
+                        if m:
                             changed = True
-                            form = form.replace(m.group(0), f'{(float(m.group(1)) - float(m.group(3))):g} * {m.group(2)}')
+                            expr_start = m.start(1) - 1
+                            diff = float(m.group(1)) - float(m.group(3))
+                            form = (form[:expr_start] +
+                                    f'({diff:g} * {m.group(2)})' +
+                                    form[m.end():])
 
                     return form
 
@@ -1745,27 +1859,46 @@ class Model:
                     threshold = f'{i.name} {i.threshold}'
                 _verboseprint2(f'{i.name}/{i.form} -> {threshold}')
                 t = []
-                if '|' in threshold:
-                    threshold = '|'.join(f'({x})' for x in threshold.split('|'))
                 for tkn in threshold.split('&'):
                     tkn = tkn.strip()
                     if tkn == 'P':
                         # The parent metric is missing in cases like X87_use on HSW.
                         if i.parent_metric in thresholds:
                             t.append(f'({thresholds[i.parent_metric]})')
-                        else:
-                            t.append('1')
-                    elif tkn  == '#HighIPC':
+                    elif tkn == '#HighIPC':
                         t.append('(#HighIPC > 0.35)')
-                    else:
+                    elif '|' in tkn:
+                        or_parts = ' | '.join(f'({x.strip()})' for x in tkn.split('|'))
+                        t.append(f'({or_parts})')
+                    elif tkn:
                         t.append(f'({tkn})')
-                threshold = resolve_all(' & '.join(t), expand_metrics=False)
-                threshold = threshold.replace('& 1', '')
+                threshold = resolve_all(' & '.join(t) if t else '1', expand_metrics=False)
                 thresholds[i.name] = threshold
                 _verboseprint2(f'{i.name} -> {threshold}')
-            self.save_form(i.name, i.groups, form, i.desc, i.locate, i.scale_unit,
-                           threshold, i.issues, pmu_prefix, events, infoname, aux,
-                           issue_to_metrics, saved_formulas)
+            formula = self.save_form(i.name, i.groups, form, i.desc, i.locate,
+                                     i.scale_unit, threshold, pmu_prefix, events,
+                                     infoname, aux, saved_formulas)
+            if formula is not None:
+                saved_metrics[i.name] = (formula, i.issues)
+
+        for name, (formula, metric_issues) in saved_metrics.items():
+            for group in formula.get('MetricGroup', '').split(';'):
+                if group and group in metricgroup_descs and group not in self.metricgroups:
+                    self.metricgroups[group] = metricgroup_descs[group]
+            for issue in metric_issues:
+                issue_to_metrics[issue].add(name)
+        for name, (formula, metric_issues) in saved_metrics.items():
+            if not metric_issues:
+                continue
+            related = set()
+            for issue in metric_issues:
+                related.update(issue_to_metrics[issue])
+            related.discard(name)
+            if related:
+                self.append_to_description(
+                    formula,
+                    f'Related metrics: {", ".join(sorted(related))}'
+                )
 
     def extract_extra_metrics(self, pmu_prefix: str, events: Dict[str, PerfmonJsonEvent],
                               saved_formulas: list[Dict[str, str]]):
@@ -1783,8 +1916,8 @@ class Model:
                             desc = desc[:-1]
                         self.save_form(em['MetricName'], em['MetricGroup'], em['MetricExpr'],
                                        desc, None, em.get('ScaleUnit'),
-                                       em.get('MetricThreshold'), [], pmu_prefix, events,
-                                       infoname={}, aux={}, issue_to_metrics={},
+                                       em.get('MetricThreshold'), pmu_prefix, events,
+                                       infoname={}, aux={},
                                        saved_formulas=saved_formulas)
 
         if any(m['MetricName'] == 'tma_info_system_socket_clks' for m in saved_formulas):
@@ -1793,9 +1926,9 @@ class Model:
             if form:
                 formula = metric.ParsePerfJson(form)
                 self.save_form('UNCORE_FREQ', 'SoC', formula.ToPerfJson(),
-                               'Uncore frequency per die [GHZ]', None, None, None, [],
+                               'Uncore frequency per die [GHZ]', None, None, None,
                                pmu_prefix, events, infoname={}, aux={},
-                               issue_to_metrics={}, saved_formulas=saved_formulas)
+                               saved_formulas=saved_formulas)
 
 
     def count_counters(self, event_type, pmon_events):
@@ -1823,7 +1956,7 @@ class Model:
                 self.unit_counters[unit][type] = str(max(int(self.unit_counters[unit][type]), v))
             else:
                 self.unit_counters[unit] = {'Unit':unit, 'CountersNumFixed': '0', 'CountersNumGeneric': '0'}
-                self.unit_counters[unit][type] = v
+                self.unit_counters[unit][type] = str(v)
 
     def to_perf_json(self, outdir: Path):
         # Map from a topic to its list of events as dictionaries.
@@ -1831,8 +1964,11 @@ class Model:
             collections.defaultdict(list)
         # Maps an event's name for this model to its
         # PerfmonJsonEvent. These events aren't mutated in the code
-        # below.
+        # below. Keep per-PMU event tables so hybrid core/atom/lowpower
+        # events don't overwrite one another during metric generation.
         events: Dict[str, PerfmonJsonEvent] = {}
+        events_by_pmu: Dict[str, Dict[str, PerfmonJsonEvent]] = collections.defaultdict(dict)
+        uncore_events: Dict[str, PerfmonJsonEvent] = {}
         # Map from an event's name for this model to a dictionary
         # representing the perf json event. The dictionary events may
         # be modified by the uncore CSV file.
@@ -1871,7 +2007,7 @@ class Model:
                     if event.event_name in duplicates:
                         _verboseprint(f'Warning: Dropping duplicated {event.event_name}'
                               f' in {self.files[event_type]}\n'
-                              f'Existing: {events[event.event_name]}\n'
+                              f'Existing: {events[event.event_name.upper()]}\n'
                               f'Duplicate: {event}')
                         continue
                     duplicates.add(event.event_name)
@@ -1880,20 +2016,26 @@ class Model:
                     if per_pkg:
                         dict_event['PerPkg'] = per_pkg
                     pmon_topic_events[event.topic].append(dict_event)
-                    dict_events[event.event_name.upper()] = dict_event
-                    events[event.event_name.upper()] = event
-                if 'retire latency' in self.files:
-                    with open(self.files['retire latency'], 'r') as latency_json:
-                        event_and_latencies = json.load(latency_json)['Data']
-                        for lat_event in event_and_latencies.keys():
-                            assert lat_event in dict_events
-                            dict_events[lat_event]['RetirementLatencyMean'] = \
-                                event_and_latencies[lat_event]['MEAN']
-                            dict_events[lat_event]['RetirementLatencyMin'] = \
-                                event_and_latencies[lat_event]['MIN']
-                            dict_events[lat_event]['RetirementLatencyMax'] = \
-                                event_and_latencies[lat_event]['MAX']
+                    event_key = event.event_name.upper()
+                    dict_events[event_key] = dict_event
+                    events[event_key] = event
+                    if pmu_prefix:
+                        events_by_pmu[pmu_prefix][event_key] = event
+                    else:
+                        uncore_events[event_key] = event
                 self.count_counters(event_type, pmon_events)
+
+        if 'retire latency' in self.files:
+            with open(self.files['retire latency'], 'r') as latency_json:
+                event_and_latencies = json.load(latency_json)['Data']
+                for lat_event in event_and_latencies.keys():
+                    assert lat_event in dict_events
+                    dict_events[lat_event]['RetirementLatencyMean'] = \
+                        event_and_latencies[lat_event]['MEAN']
+                    dict_events[lat_event]['RetirementLatencyMin'] = \
+                        event_and_latencies[lat_event]['MIN']
+                    dict_events[lat_event]['RetirementLatencyMax'] = \
+                        event_and_latencies[lat_event]['MAX']
 
         if 'uncore csv' in self.files:
             _verboseprint2(f'Rewriting events with {self.files["uncore csv"]}')
@@ -1912,35 +2054,40 @@ class Model:
                         name, umask = name.split(":")
                         umask = umask[1:]
 
-                    if name not in events or events[name].is_deprecated():
+                    orig_key = name.upper()
+                    if orig_key not in events or events[orig_key].is_deprecated():
                         temp_name = None
                         if '_H_' in name:
-                            temp_name = name.replace('_C_', '_CHA_')
-                        elif '_C_' in name:
                             temp_name = name.replace('_H_', '_CHA_')
-                        if temp_name and temp_name in events:
+                        elif '_C_' in name:
+                            temp_name = name.replace('_C_', '_CHA_')
+                        if temp_name and temp_name.upper() in events:
                             name = temp_name
+                            orig_key = name.upper()
 
-                    if name not in events:
+                    if orig_key not in events:
                         continue
 
+                    name_key = orig_key
                     if newname:
-                        topic = events[name].topic
-                        old_event = dict_events[name]
+                        topic = events[orig_key].topic
+                        old_event = dict_events[orig_key]
                         new_event = old_event.copy()
                         new_event['EventName'] = newname
-                        dict_events[newname.upper()] = new_event
+                        name_key = newname.upper()
+                        dict_events[name_key] = new_event
                         pmon_topic_events[topic].append(new_event)
                         if desc:
-                            desc += f'. Derived from {name.lower()}'
+                            desc = f'{desc.strip()}. Derived from {name.lower()}'
                         name = newname
 
                     if desc:
-                        dict_events[name]['BriefDescription'] = desc
+                        dict_events[name_key]['BriefDescription'] = desc.strip()
 
                     if filter:
                         if filter == 'Filter1':
-                            filter = f'config1={events[name].filter_value}'
+                            fv = events[orig_key].filter_value
+                            filter = f'config1={fv}' if fv else ''
                         for (before, after) in [
                             ("State=", ",filter_state="),
                             ("Match=", ",filter_opc="),
@@ -1952,26 +2099,28 @@ class Model:
                             ("fc, chnl", "")
                         ]:
                             filter = filter.replace(before, after)
-                        m = re.match(r':u[0-9xa-f]+', filter)
+                        m = re.search(r':u(0x[0-9a-f]+|[0-9a-f]+)', filter, flags=re.IGNORECASE)
                         if m:
-                            umask = f'0x{int(m.group(0)[2:], 16):x}'
+                            umask = f'0x{int(m.group(1), 16):x}'
                             filter = filter.replace(m.group(0), '')
-                        if filter.startswith(','):
-                            filter = filter[1:]
-                        if filter.endswith(','):
-                            filter = filter[:-1]
+                        filter = filter.strip(',')
                         if filter:
-                            dict_events[name]['Filter'] = filter
+                            dict_events[name_key]['Filter'] = filter
+                            # Avoid duplicate ch_mask/fc_mask when Filter overrides PortMask/FCMask.
+                            if 'ch_mask=' in filter:
+                                dict_events[name_key].pop('PortMask', None)
+                            if 'fc_mask=' in filter:
+                                dict_events[name_key].pop('FCMask', None)
 
                     if umask:
-                        dict_events[name]['UMask'] = umask
+                        dict_events[name_key]['UMask'] = umask
 
                     if scale:
                         if '(' in scale:
                             scale = scale.replace('(', '').replace(')', '')
                         else:
                             scale += 'Bytes'
-                        dict_events[name]['ScaleUnit'] = scale
+                        dict_events[name_key]['ScaleUnit'] = scale
 
                     if formula:
                         if scale:
@@ -1983,8 +2132,8 @@ class Model:
                             metric_name = re.sub(r'UNC_[A-Z]_', '', name).lower()
                         else:
                             metric_name = name
-                        dict_events[name]["MetricName"] = metric_name
-                        dict_events[name]['MetricExpr'] = formula
+                        dict_events[name_key]["MetricName"] = metric_name
+                        dict_events[name_key]['MetricExpr'] = formula
 
         for topic, events_ in pmon_topic_events.items():
             events_ = sorted(events_, key=lambda event: event['EventName'])
@@ -2006,12 +2155,13 @@ class Model:
                                      ('e-core tma metrics', 'cpu_atom')]:
             if metric_csv_key not in self.files:
                 continue
-            pmu_prefix = unit if 'atom' in self.files else 'cpu'
+            pmu_prefix = unit if ('atom' in self.files or 'lowpower' in self.files) else 'cpu'
+            pmu_events = {**uncore_events, **events_by_pmu.get(pmu_prefix, {})}
             with open(self.files[metric_csv_key], 'r') as metric_csv:
                 csv_metrics = []
-                self.extract_tma_metrics(metric_csv, pmu_prefix, events, csv_metrics)
+                self.extract_tma_metrics(metric_csv, pmu_prefix, pmu_events, csv_metrics)
                 if unit == 'cpu_core':
-                    self.extract_extra_metrics(pmu_prefix, events, csv_metrics)
+                    self.extract_extra_metrics(pmu_prefix, pmu_events, csv_metrics)
                 csv_metrics = sorted(csv_metrics,
                                      key=lambda m: (m['Unit'] if 'Unit' in m else 'cpu',
                                                     m['MetricName'])
@@ -2027,7 +2177,7 @@ class Model:
                 if "TSC" in form:
                     if 'Unit' in m:
                         unit = m['Unit']
-                        tsc_pmu_suffix = rf"\,cpu={unit}@"
+                        tsc_pmu_suffix = rf"\,cpu\={unit}@"
                     else:
                         tsc_pmu_suffix = "@"
                     form = re.sub(r"\bTSC\b", "msr@tsc" + tsc_pmu_suffix, form)
@@ -2035,8 +2185,8 @@ class Model:
 
             mg = self.tsx_json()
             if mg:
-                metrics.extend(json.loads(mg.ToPerfJson()))
-            metrics.extend(json.loads(self.smi_json().ToPerfJson()))
+                metrics.extend(mg.ToPerfJson())
+            metrics.extend(self.smi_json().ToPerfJson())
             metrics = sorted(metrics,
                              key=lambda m: (m['Unit'] if 'Unit' in m else 'cpu',
                                             m['MetricName'])
