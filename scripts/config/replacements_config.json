@@ -44,10 +44,13 @@
         "INST_RETIRED.ANY_P:SUP":"INST_RETIRED.ANY_P:k",
         "BR_INST_RETIRED.FAR_BRANCH:USER":"BR_INST_RETIRED.FAR_BRANCH:u",
         "OCR.DEMAND_RFO.L3_MISS:OCR_MSR_VAL=0X103B800002":"cpu@OCR.DEMAND_RFO.L3_MISS\\,offcore_rsp\\=0x103b800002@",
-        "UNC_P_CLOCKTICKS[0]":"pcu_0@UNC_P_CLOCKTICKS@"
+        "UNC_P_CLOCKTICKS[0]":"pcu_0@UNC_P_CLOCKTICKS@",
+        "UNC_ULA_UFI_F2A_TXN_COUNT.DATA_CH[0]":"ula_0@UNC_ULA_UFI_F2A_TXN_COUNT.DATA_CH@",
+        "UNC_ULA_UFI_F2A_TXN_COUNT.DATA_CH[13]":"ula_13@UNC_ULA_UFI_F2A_TXN_COUNT.DATA_CH@"
     },
     "metric_source_events":{
         "CHAS_PER_SOCKET":"UNC_CHA([^\\s]*)",
+        "CBOS_PER_SOCKET":"UNC_CBO([^\\s]*)",
         "CORES_PER_SOCKET":"UNC_C_([^\\s]*)"
     },
     "scale_unit_replacements": {

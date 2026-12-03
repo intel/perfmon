@@ -1,0 +1,331 @@
+[
+    {
+        "BriefDescription": "CPU operating frequency (in GHz)",
+        "MetricExpr": "( CPU_CLK_UNHALTED.THREAD / CPU_CLK_UNHALTED.REF_TSC * #SYSTEM_TSC_FREQ ) / 1000000000",
+        "MetricGroup": "",
+        "MetricName": "cpu_operating_frequency",
+        "ScaleUnit": "1GHz"
+    },
+    {
+        "BriefDescription": "Percentage of time spent in the active CPU power state C0",
+        "MetricExpr": "CPU_CLK_UNHALTED.REF_TSC / TSC",
+        "MetricGroup": "",
+        "MetricName": "cpu_utilization",
+        "ScaleUnit": "100%"
+    },
+    {
+        "BriefDescription": "Cycles per instruction (CPI) retired; indicating how much time each executed instruction took; in units of cycles",
+        "MetricExpr": "CPU_CLK_UNHALTED.THREAD / INST_RETIRED.ANY",
+        "MetricGroup": "",
+        "MetricName": "cpi",
+        "ScaleUnit": "1per_instr"
+    },
+    {
+        "BriefDescription": "Ratio of the number of completed page walks (for all page sizes) caused by a code fetch to the total number of completed instructions",
+        "MetricExpr": "ITLB_MISSES.WALK_COMPLETED / INST_RETIRED.ANY",
+        "MetricGroup": "",
+        "MetricName": "itlb_2nd_level_mpi",
+        "ScaleUnit": "1per_instr",
+        "PublicDescription": "Ratio of the number of completed page walks (for all page sizes) caused by a code fetch to the total number of completed instructions. This implies it missed in the ITLB (Instruction TLB) and further levels of TLB."
+    },
+    {
+        "BriefDescription": "Ratio of the number of code read requests missing in L1 instruction cache (includes prefetches) to the total number of completed instructions",
+        "MetricExpr": "L2_RQSTS.ALL_CODE_RD / INST_RETIRED.ANY",
+        "MetricGroup": "",
+        "MetricName": "l1_i_code_read_misses_with_prefetches_per_instr",
+        "ScaleUnit": "1per_instr"
+    },
+    {
+        "BriefDescription": "Ratio of the number of completed page walks (for all page sizes) caused by demand data loads to the total number of completed instructions",
+        "MetricExpr": "DTLB_LOAD_MISSES.WALK_COMPLETED / INST_RETIRED.ANY",
+        "MetricGroup": "",
+        "MetricName": "dtlb_2nd_level_load_mpi",
+        "ScaleUnit": "1per_instr",
+        "PublicDescription": "Ratio of the number of completed page walks (for all page sizes) caused by demand data loads to the total number of completed instructions. This implies it missed in the DTLB and further levels of TLB."
+    },
+    {
+        "BriefDescription": "Ratio of the number of completed page walks (for all page sizes) caused by demand data stores to the total number of completed instructions",
+        "MetricExpr": "DTLB_STORE_MISSES.WALK_COMPLETED / INST_RETIRED.ANY",
+        "MetricGroup": "",
+        "MetricName": "dtlb_2nd_level_store_mpi",
+        "ScaleUnit": "1per_instr",
+        "PublicDescription": "Ratio of the number of completed page walks (for all page sizes) caused by demand data stores to the total number of completed instructions. This implies it missed in the DTLB and further levels of TLB."
+    },
+    {
+        "BriefDescription": "Ratio of the number of requests missing L1 data cache (includes data+rfo w/ prefetches) to the total number of completed instructions",
+        "MetricExpr": "L1D.L1_REPLACEMENT / INST_RETIRED.ANY",
+        "MetricGroup": "",
+        "MetricName": "l1d_mpi",
+        "ScaleUnit": "1per_instr"
+    },
+    {
+        "BriefDescription": "Ratio of the number of demand load requests hitting in L1 data cache to the total number of completed instructions",
+        "MetricExpr": "MEM_LOAD_RETIRED.L1_HIT / INST_RETIRED.ANY",
+        "MetricGroup": "",
+        "MetricName": "l1d_demand_data_read_hits_per_instr",
+        "ScaleUnit": "1per_instr"
+    },
+    {
+        "BriefDescription": "Ratio of the number of completed data read requests missing L2 cache to the total number of completed instructions",
+        "MetricExpr": "MEM_LOAD_RETIRED.L2_MISS / INST_RETIRED.ANY",
+        "MetricGroup": "",
+        "MetricName": "l2_demand_data_read_mpi",
+        "ScaleUnit": "1per_instr"
+    },
+    {
+        "BriefDescription": "Ratio of the number of requests missing L2 cache (includes code+data+rfo w/ prefetches) to the total number of completed instructions",
+        "MetricExpr": "L2_LINES_IN.ALL / INST_RETIRED.ANY",
+        "MetricGroup": "",
+        "MetricName": "l2_mpi",
+        "ScaleUnit": "1per_instr"
+    },
+    {
+        "BriefDescription": "Core read requests that HIT a modified cacheline in another core module's L2 cache within the same CBB and forwards the line to requesting core",
+        "MetricExpr": "OMR.READS_TO_CORE.OTHER_MODULE_L2_HITM_SAME_CBB / INST_RETIRED.ANY",
+        "MetricGroup": "",
+        "MetricName": "l2_hitm_other_module_same_cbb",
+        "ScaleUnit": "1per_instr",
+        "PublicDescription": "Core read requests that HIT a modified cacheline in another core module's L2 cache within the same CBB and forwards the line to requesting core. Includes Demand Data Read, Demand RFO, Demand Code Read, Software Prefetch, L1 Hardware Prefetch(Data Read, RFO, Code Read) and L2 Hardware Prefetch(Data Read, RFO, Code Read)."
+    },
+    {
+        "BriefDescription": "Core read requests that HIT a modified cacheline in another core module's L2 cache in different CBB on the same socket and forwards the line to requesting core",
+        "MetricExpr": "OMR.READS_TO_CORE.L2_HITM_OTHER_CBB_LOCAL_SOCKET / INST_RETIRED.ANY",
+        "MetricGroup": "",
+        "MetricName": "l2_hitm_other_cbb_local_socket",
+        "ScaleUnit": "1per_instr",
+        "PublicDescription": "Core read requests that HIT a modified cacheline in another core module's L2 cache in different CBB on the same socket and forwards the line to requesting core. Includes Demand Data Read, Demand RFO, Demand Code Read, Software Prefetch, L1 Hardware Prefetch(Data Read, RFO, Code Read) and L2 Hardware Prefetch(Data Read, RFO, Code Read)."
+    },
+    {
+        "BriefDescription": "Core read requests that HIT an ESF (exclusive, shared, forward) cacheline in another core module's L2 cache within the same CBB and forwards the line to requesting core",
+        "MetricExpr": "OMR.READS_TO_CORE.OTHER_MODULE_L2_HITESF_SAME_CBB / INST_RETIRED.ANY",
+        "MetricGroup": "",
+        "MetricName": "l2_hit_esf_other_module_same_cbb",
+        "ScaleUnit": "1per_instr",
+        "PublicDescription": "Core read requests that HIT an ESF (exclusive, shared, forward) cacheline in another core module's L2 cache within the same CBB and forwards the line to requesting core. Includes Demand Data Read, Demand RFO, Demand Code Read, Software Prefetch, L1 Hardware Prefetch(Data Read, RFO, Code Read) and L2 Hardware Prefetch(Data Read, RFO, Code Read)."
+    },
+    {
+        "BriefDescription": "Core read requests that HIT an ESF (exclusive, shared, forward) cacheline in another core module's L2 cache in a different CBB on the same socket and forwards the line to requesting core",
+        "MetricExpr": "OMR.READS_TO_CORE.L2_HITESF_OTHER_CBB_LOCAL_SOCKET / INST_RETIRED.ANY",
+        "MetricGroup": "",
+        "MetricName": "l2_hit_esf_other_cbb_local_socket",
+        "ScaleUnit": "1per_instr",
+        "PublicDescription": "Core read requests that HIT an ESF (exclusive, shared, forward) cacheline in another core module's L2 cache in a different CBB on the same socket and forwards the line to requesting core. Includes Demand Data Read, Demand RFO, Demand Code Read, Software Prefetch, L1 Hardware Prefetch(Data Read, RFO, Code Read) and L2 Hardware Prefetch(Data Read, RFO, Code Read)."
+    },
+    {
+        "BriefDescription": "Ratio of the number of completed demand load requests hitting in L2 cache to the total number of completed instructions",
+        "MetricExpr": "MEM_LOAD_RETIRED.L2_HIT_LOCAL / INST_RETIRED.ANY",
+        "MetricGroup": "",
+        "MetricName": "l2_demand_data_read_hits_per_instr",
+        "ScaleUnit": "1per_instr"
+    },
+    {
+        "BriefDescription": "Ratio of the number of code read requests missing L2 cache to the total number of completed instructions",
+        "MetricExpr": "L2_RQSTS.CODE_RD_MISS / INST_RETIRED.ANY",
+        "MetricGroup": "",
+        "MetricName": "l2_demand_code_mpi",
+        "ScaleUnit": "1per_instr"
+    },
+    {
+        "BriefDescription": "Ratio of the last level cache (LLC) misses to the number of completed instructions, including requests that are code reads, LLC data prefetches, data reads, data read prefetches, LLC read for ownership (RFO) prefetches, demand RFOs, RFO prefetches and LLC prefetch code reads",
+        "MetricExpr": "( UNC_CBO_TOR_ALLOCATION.MISS_CRD + UNC_CBO_TOR_ALLOCATION.MISS_LLCPREFDATA + UNC_CBO_TOR_ALLOCATION.MISS_DRD_OPT + UNC_CBO_TOR_ALLOCATION.MISS_DRD_OPT_PREF + UNC_CBO_TOR_ALLOCATION.MISS_LLCPREFRFO + UNC_CBO_TOR_ALLOCATION.MISS_READFOROWNERSHIP + UNC_CBO_TOR_ALLOCATION.MISS_RFO_PREF + UNC_CBO_TOR_ALLOCATION.MISS_LLCPREFCODE + UNC_CBO_TOR_ALLOCATION.MISS_CRD_PREF ) / INST_RETIRED.ANY",
+        "MetricGroup": "",
+        "MetricName": "llc_mpi",
+        "ScaleUnit": "1per_instr"
+    },
+    {
+        "BriefDescription": "Core read requests that HIT a modified cacheline in the last level cache (LLC) within the same CBB and forwards the line to requesting core",
+        "MetricExpr": "OMR.READS_TO_CORE.L3_HITM_SAME_CBB / INST_RETIRED.ANY",
+        "MetricGroup": "",
+        "MetricName": "llc_hitm_same_cbb",
+        "ScaleUnit": "1per_instr",
+        "PublicDescription": "Core read requests that HIT a modified cacheline in the last level cache (LLC) within the same CBB and forwards the line to requesting core. Includes Demand Data Read, Demand RFO, Demand Code Read, Software Prefetch, L1 Hardware Prefetch(Data Read, RFO, Code Read) and L2 Hardware Prefetch(Data Read, RFO, Code Read)."
+    },
+    {
+        "BriefDescription": "Core read requests that HIT a modified cacheline in the last level cache (LLC) within a different CBB on the same socket and forwards the line to requesting core",
+        "MetricExpr": "OMR.READS_TO_CORE.L3_HITM_OTHER_CBB_LOCAL_SOCKET / INST_RETIRED.ANY",
+        "MetricGroup": "",
+        "MetricName": "llc_hitm_other_cbb_local_socket",
+        "ScaleUnit": "1per_instr",
+        "PublicDescription": "Core read requests that HIT a modified cacheline in the last level cache (LLC) within a different CBB on the same socket and forwards the line to requesting core. Includes Demand Data Read, Demand RFO, Demand Code Read, Software Prefetch, L1 Hardware Prefetch(Data Read, RFO, Code Read) and L2 Hardware Prefetch(Data Read, RFO, Code Read)."
+    },
+    {
+        "BriefDescription": "Core read requests that HIT an ESF (exclusive, shared, forward) cacheline in the last level cache (LLC) within the same CBB and forwards the line to requesting core",
+        "MetricExpr": "OMR.READS_TO_CORE.L3_HITESF_SAME_CBB / INST_RETIRED.ANY",
+        "MetricGroup": "",
+        "MetricName": "llc_hit_esf_same_cbb",
+        "ScaleUnit": "1per_instr",
+        "PublicDescription": "Core read requests that HIT an ESF (exclusive, shared, forward) cacheline in the last level cache (LLC) within the same CBB and forwards the line to requesting core. Includes Demand Data Read, Demand RFO, Demand Code Read, Software Prefetch, L1 Hardware Prefetch(Data Read, RFO, Code Read) and L2 Hardware Prefetch(Data Read, RFO, Code Read)."
+    },
+    {
+        "BriefDescription": "Core read requests that HIT an ESF (exclusive, shared, forward) cacheline in the last level cache (LLC) in a different CBB on the same socket and forwards the line to requesting core",
+        "MetricExpr": "OMR.READS_TO_CORE.L3_HITESF_OTHER_CBB_LOCAL_SOCKET / INST_RETIRED.ANY",
+        "MetricGroup": "",
+        "MetricName": "llc_hit_esf_other_cbb_local_socket",
+        "ScaleUnit": "1per_instr",
+        "PublicDescription": "Core read requests that HIT an ESF (exclusive, shared, forward) cacheline in the last level cache (LLC) in a different CBB on the same socket and forwards the line to requesting core. Includes Demand Data Read, Demand RFO, Demand Code Read, Software Prefetch, L1 Hardware Prefetch(Data Read, RFO, Code Read) and L2 Hardware Prefetch(Data Read, RFO, Code Read)."
+    },
+    {
+        "BriefDescription": "Ratio of the number of data read requests missing last level core cache (LLC) to the total number of completed instructions",
+        "MetricExpr": "( UNC_CBO_TOR_ALLOCATION.MISS_LLCPREFDATA + UNC_CBO_TOR_ALLOCATION.MISS_DRD_OPT + UNC_CBO_TOR_ALLOCATION.MISS_DRD_OPT_PREF ) / INST_RETIRED.ANY",
+        "MetricGroup": "",
+        "MetricName": "llc_data_read_mpi_demand_plus_prefetch",
+        "ScaleUnit": "1per_instr",
+        "PublicDescription": "Ratio of the number of data read requests missing last level core cache (LLC) to the total number of completed instructions. Includes LLC data prefetches, demand reads and prefetch reads."
+    },
+    {
+        "BriefDescription": "Ratio of the number of read for ownership requests (RFO) missing last level core cache (LLC) to the total number of completed instructions",
+        "MetricExpr": "( UNC_CBO_TOR_ALLOCATION.MISS_LLCPREFRFO + UNC_CBO_TOR_ALLOCATION.MISS_READFOROWNERSHIP + UNC_CBO_TOR_ALLOCATION.MISS_RFO_PREF ) / INST_RETIRED.ANY",
+        "MetricGroup": "",
+        "MetricName": "llc_rfo_read_mpi_demand_plus_prefetch",
+        "ScaleUnit": "1per_instr",
+        "PublicDescription": "Ratio of the number of read for ownership requests (RFO) missing last level core cache (LLC) to the total number of completed instructions. Includes LLC RFO prefetches, demand RFOs and RFO prefetches."
+    },
+    {
+        "BriefDescription": "Ratio of the number of code read requests missing last level core cache (LLC) to the total number of completed instructions, includes demand, prefetch and LLC prefetch code reads",
+        "MetricExpr": "( UNC_CBO_TOR_ALLOCATION.MISS_CRD + UNC_CBO_TOR_ALLOCATION.MISS_CRD_PREF + UNC_CBO_TOR_ALLOCATION.MISS_LLCPREFCODE ) / INST_RETIRED.ANY",
+        "MetricGroup": "",
+        "MetricName": "llc_code_read_mpi_demand_plus_prefetch",
+        "ScaleUnit": "1per_instr"
+    },
+    {
+        "BriefDescription": "Last level cache (LLC) page walk misses per instruction",
+        "MetricExpr": "UNC_CBO_TOR_ALLOCATION.MISS_DRDPTE / INST_RETIRED.ANY",
+        "MetricGroup": "",
+        "MetricName": "llc_page_walk_mpi",
+        "ScaleUnit": "1per_instr"
+    },
+    {
+        "BriefDescription": "Average latency of a last level cache (LLC) demand data read (DRD_OPT) miss in nanoseconds",
+        "MetricExpr": "( 1000000000 * ( UNC_CBO_TOR_OCCUPANCY.MISS_DRD_OPT / UNC_CBO_TOR_ALLOCATION.MISS_DRD_OPT ) / ( UNC_CBO_CLOCKTICKS / aggr_nr(UNC_CBO_TOR_OCCUPANCY.MISS_DRD_OPT) ) ) * duration_time",
+        "MetricGroup": "",
+        "MetricName": "llc_demand_data_read_miss_latency",
+        "ScaleUnit": "1ns"
+    },
+    {
+        "BriefDescription": "Uops delivered from decoded instruction cache (decoded stream buffer or DSB) as a percent of total uops delivered to Instruction Decode Queue",
+        "MetricExpr": "( IDQ.DSB_UOPS / ( IDQ.DSB_UOPS + IDQ.MITE_UOPS + IDQ.MS_UOPS + LSD.UOPS ) )",
+        "MetricGroup": "",
+        "MetricName": "percent_uops_delivered_from_decoded_icache",
+        "ScaleUnit": "100%"
+    },
+    {
+        "BriefDescription": "Uops delivered from legacy decode pipeline (Micro-instruction Translation Engine or MITE) as a percent of total uops delivered to Instruction Decode Queue",
+        "MetricExpr": "( IDQ.MITE_UOPS / ( IDQ.DSB_UOPS + IDQ.MITE_UOPS + IDQ.MS_UOPS + LSD.UOPS ) )",
+        "MetricGroup": "",
+        "MetricName": "percent_uops_delivered_from_legacy_decode_pipeline",
+        "ScaleUnit": "100%"
+    },
+    {
+        "BriefDescription": "Uops delivered from microcode sequencer (MS) as a percent of total uops delivered to Instruction Decode Queue",
+        "MetricExpr": "( IDQ.MS_UOPS / ( IDQ.DSB_UOPS + IDQ.MITE_UOPS + IDQ.MS_UOPS + LSD.UOPS ) )",
+        "MetricGroup": "",
+        "MetricName": "percent_uops_delivered_from_microcode_sequencer",
+        "ScaleUnit": "100%"
+    },
+    {
+        "BriefDescription": "The ratio of number of completed memory load instructions to the total number completed instructions",
+        "MetricExpr": "MEM_INST_RETIRED.ALL_LOADS / INST_RETIRED.ANY",
+        "MetricGroup": "",
+        "MetricName": "core_loads_per_instr",
+        "ScaleUnit": "1per_instr"
+    },
+    {
+        "BriefDescription": "The ratio of number of completed memory store instructions to the total number completed instructions",
+        "MetricExpr": "MEM_INST_RETIRED.ALL_STORES / INST_RETIRED.ANY",
+        "MetricGroup": "",
+        "MetricName": "core_stores_per_instr",
+        "ScaleUnit": "1per_instr"
+    },
+    {
+        "BriefDescription": "DDR memory read bandwidth (MB/sec)",
+        "MetricExpr": "( UNC_M_CAS_COUNT.RD * 64 / 1000000 ) / duration_time",
+        "MetricGroup": "",
+        "MetricName": "memory_bandwidth_read",
+        "ScaleUnit": "1MB/s"
+    },
+    {
+        "BriefDescription": "DDR memory write bandwidth (MB/sec)",
+        "MetricExpr": "( UNC_M_CAS_COUNT.WR * 64 / 1000000 ) / duration_time",
+        "MetricGroup": "",
+        "MetricName": "memory_bandwidth_write",
+        "ScaleUnit": "1MB/s"
+    },
+    {
+        "BriefDescription": "DDR memory bandwidth (MB/sec)",
+        "MetricExpr": "( ( UNC_M_CAS_COUNT.RD + UNC_M_CAS_COUNT.WR ) * 64 / 1000000 ) / duration_time",
+        "MetricGroup": "",
+        "MetricName": "memory_bandwidth_total",
+        "ScaleUnit": "1MB/s"
+    },
+    {
+        "BriefDescription": "The percent of memory DDR requests that are page empty, requiring ACT and CAS DDR commands",
+        "MetricExpr": "( ( UNC_M_PRE_COUNT.PGT + UNC_M_CAS_COUNT.ALL_PRE_REG ) + ( UNC_M_ACT_COUNT.ALL - ( UNC_M_PRE_COUNT.ALL + UNC_M_CAS_COUNT.ALL_PRE_REG ) ) ) / ( UNC_M_CAS_COUNT.RD + UNC_M_CAS_COUNT.WR )",
+        "MetricGroup": "",
+        "MetricName": "memory_page_empty",
+        "ScaleUnit": "100%"
+    },
+    {
+        "BriefDescription": "The percent of memory DDR requests that are page misses, requiring PRE, ACT and CAS DDR commands",
+        "MetricExpr": "( ( UNC_M_PRE_COUNT.ALL - UNC_M_PRE_COUNT.PGT ) / ( UNC_M_CAS_COUNT.RD + UNC_M_CAS_COUNT.WR ) )",
+        "MetricGroup": "",
+        "MetricName": "memory_page_miss",
+        "ScaleUnit": "100%"
+    },
+    {
+        "BriefDescription": "The percent of memory DDR requests that are page hits, requiring only a CAS DDR command",
+        "MetricExpr": "( 1 - ( UNC_M_ACT_COUNT.ALL / ( UNC_M_CAS_COUNT.RD + UNC_M_CAS_COUNT.WR ) ) )",
+        "MetricGroup": "",
+        "MetricName": "memory_page_hit",
+        "ScaleUnit": "100%"
+    },
+    {
+        "BriefDescription": "Intel(R) Ultra Path Interconnect (UPI) transmit bandwidth (MB/sec)",
+        "MetricExpr": "( ( ula_0@UNC_ULA_UFI_F2A_TXN_COUNT.DATA_CH@ + ula_13@UNC_ULA_UFI_F2A_TXN_COUNT.DATA_CH@ ) * 64 / 1000000 ) / duration_time",
+        "MetricGroup": "",
+        "MetricName": "upi_transmit_bw",
+        "ScaleUnit": "1MB/s"
+    },
+    {
+        "BriefDescription": "Bandwidth of IO reads in MB/sec that are initiated by end device controllers that are requesting data from the CPU memory, has a data granularity of 64 bytes",
+        "MetricExpr": "( UNC_OTC_DRAM_CPL_DATA.CPL_ALL_PARTS * 64 / 1000000 ) / duration_time",
+        "MetricGroup": "",
+        "MetricName": "io_bandwidth_read",
+        "ScaleUnit": "1MB/s"
+    },
+    {
+        "BriefDescription": "Bandwidth of IO writes in MB/sec that are initiated by end device controllers that are writing data to the CPU memory, has a data granularity of 4 bytes",
+        "MetricExpr": "( UNC_ITC_INB_DATA_MEM.MWR_POSTED_ALL_PARTS * 4 / 1000000 ) / duration_time",
+        "MetricGroup": "",
+        "MetricName": "io_bandwidth_write",
+        "ScaleUnit": "1MB/s"
+    },
+    {
+        "BriefDescription": "Percentage of inbound IO memory reads that miss the Scalable Caching Agent (SCA) IO cache",
+        "MetricExpr": "( UNC_SCA_TOR_INSERTS.PRQ_HIOP_MISS_FSRDCUR / UNC_SCA_TOR_INSERTS.PRQ_HIOP_FSRDCUR )",
+        "MetricGroup": "",
+        "MetricName": "io_read_sca_cache_miss",
+        "ScaleUnit": "100%",
+        "PublicDescription": "Percentage of inbound IO memory reads that miss the Scalable Caching Agent (SCA) IO cache. A read that misses here can still be resolved by a hit in the core building block (CBB) cache rather than reaching system memory , see metric_IO read CBB cache hit % for that breakdown. Inbound reads are issued by PCIe devices requesting data from system memory."
+    },
+    {
+        "BriefDescription": "Bandwidth of PCIe peer-to-peer writes in MB/sec as measured at the initiator port, counting posted write data (MWr) sent by the initiator OTC to the target device, has a data granularity of 4 bytes",
+        "MetricExpr": "( UNC_OTC_OUTB_DATA_P2P.MWR_POSTED_ALL_PARTS * 4 / 1000000 ) / duration_time",
+        "MetricGroup": "",
+        "MetricName": "io_p2p_write_bandwidth",
+        "ScaleUnit": "1MB/s"
+    },
+    {
+        "BriefDescription": "Bandwidth observed by the integrated Compute Express Link (CXL) controller of memory data received from the CXL device (inbound)",
+        "MetricExpr": "( ( UNC_CXLCM_RX_PACK_BUF_INSERTS.MEM_DATA * 64 ) / 1000000 ) / duration_time",
+        "MetricGroup": "",
+        "MetricName": "cxl_bandwidth_inbound",
+        "ScaleUnit": "1MB/s"
+    },
+    {
+        "BriefDescription": "Bandwidth observed by the integrated Compute Express Link (CXL) controller of memory data transmitted to the CXL device (outbound)",
+        "MetricExpr": "( ( UNC_CXLCM_TX_PACK_BUF_INSERTS.MEM_DATA * 64 ) / 1000000 ) / duration_time",
+        "MetricGroup": "",
+        "MetricName": "cxl_bandwidth_outbound",
+        "ScaleUnit": "1MB/s"
+    }
+]
