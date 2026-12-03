@@ -1,9 +1,9 @@
 {
   "Header": {
     "Copyright": "Copyright (c) 2001 - 2026 Intel Corporation. All rights reserved.",
-    "Info": "Performance Monitoring Events for Intel(R) Xeon(R) Next-Gen processor - V1.00",
-    "DatePublished": "11/13/2026",
-    "Version": "1.00",
+    "Info": "Performance Monitoring Events for Intel(R) Xeon(R) Next-Gen processor - V1.01",
+    "DatePublished": "11/30/2026",
+    "Version": "1.01",
     "Legend": ""
   },
   "Events": [
@@ -5638,8 +5638,8 @@
       "UMask": "0x08",
       "UMaskExt": "0x00",
       "EventName": "ARITH.IDIV_ACTIVE",
-      "BriefDescription": "Cycles when integer divide unit is busy executing divide or square root operations.",
-      "PublicDescription": "Counts cycles when divide unit is busy executing divide or square root operations. Accounts for integer operations only.",
+      "BriefDescription": "Cycles when integer divide unit is busy executing divide operations.",
+      "PublicDescription": "Counts cycles when divide unit is busy executing divide operations. Accounts for integer operations only.",
       "Counter": "0,1,2,3,4,5,6,7",
       "PEBScounters": "0,1,2,3,4,5,6,7",
       "SampleAfterValue": "1000003",

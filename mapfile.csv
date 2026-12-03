@@ -218,45 +218,45 @@ GenuineIntel-6-B6,V1.13,/GRR/events/grandridge_core.json,core,,,
 GenuineIntel-6-B6,V1.13,/GRR/events/grandridge_uncore.json,uncore,,,
 GenuineIntel-6-B6,V1.13,/GRR/events/grandridge_uncore_experimental.json,uncore experimental,,,
 GenuineIntel-6-B6,V1.02,/GRR/metrics/grandridge_metrics.json,metrics,,,
-GenuineIntel-6-BD,V1.27,/LNL/events/lunarlake_skymont_core.json,hybridcore,0x20,0x000003,Atom
-GenuineIntel-6-BD,V1.27,/LNL/events/lunarlake_lioncove_core.json,hybridcore,0x40,0x000003,Core
-GenuineIntel-6-BD,V1.27,/LNL/events/lunarlake_uncore.json,uncore,,,
-GenuineIntel-6-BD,V1.27,/LNL/events/lunarlake_uncore_experimental.json,uncore experimental,,,
+GenuineIntel-6-BD,V1.28,/LNL/events/lunarlake_skymont_core.json,hybridcore,0x20,0x000003,Atom
+GenuineIntel-6-BD,V1.28,/LNL/events/lunarlake_lioncove_core.json,hybridcore,0x40,0x000003,Core
+GenuineIntel-6-BD,V1.28,/LNL/events/lunarlake_uncore.json,uncore,,,
+GenuineIntel-6-BD,V1.28,/LNL/events/lunarlake_uncore_experimental.json,uncore experimental,,,
 GenuineIntel-6-BD,V1.1,/LNL/metrics/lunarlake_metrics_lioncove_core.json,metrics,0x40,0x000003,Core
-GenuineIntel-6-C5,V1.21,/ARL/events/arrowlake_skymont_core.json,hybridcore,0x20,0x000003,Atom
-GenuineIntel-6-C5,V1.21,/ARL/events/arrowlake_crestmont_core.json,hybridcore,0x20,0x000002,LowPower_Atom
-GenuineIntel-6-C5,V1.21,/ARL/events/arrowlake_lioncove_core.json,hybridcore,0x40,0x000003,Core
-GenuineIntel-6-C5,V1.21,/ARL/events/arrowlake_uncore.json,uncore,,,
-GenuineIntel-6-C5,V1.21,/ARL/events/arrowlake_uncore_experimental.json,uncore experimental,,,
+GenuineIntel-6-C5,V1.22,/ARL/events/arrowlake_skymont_core.json,hybridcore,0x20,0x000003,Atom
+GenuineIntel-6-C5,V1.22,/ARL/events/arrowlake_crestmont_core.json,hybridcore,0x20,0x000002,LowPower_Atom
+GenuineIntel-6-C5,V1.22,/ARL/events/arrowlake_lioncove_core.json,hybridcore,0x40,0x000003,Core
+GenuineIntel-6-C5,V1.22,/ARL/events/arrowlake_uncore.json,uncore,,,
+GenuineIntel-6-C5,V1.22,/ARL/events/arrowlake_uncore_experimental.json,uncore experimental,,,
 GenuineIntel-6-C5,V1.1,/ARL/metrics/arrowlake_metrics_lioncove_core.json,metrics,0x40,0x000003,Core
-GenuineIntel-6-C6,V1.21,/ARL/events/arrowlake_skymont_core.json,hybridcore,0x20,0x000003,Atom
-GenuineIntel-6-C6,V1.21,/ARL/events/arrowlake_lioncove_core.json,hybridcore,0x40,0x000003,Core
-GenuineIntel-6-C6,V1.21,/ARL/events/arrowlake_uncore.json,uncore,,,
-GenuineIntel-6-C6,V1.21,/ARL/events/arrowlake_uncore_experimental.json,uncore experimental,,,
+GenuineIntel-6-C6,V1.22,/ARL/events/arrowlake_skymont_core.json,hybridcore,0x20,0x000003,Atom
+GenuineIntel-6-C6,V1.22,/ARL/events/arrowlake_lioncove_core.json,hybridcore,0x40,0x000003,Core
+GenuineIntel-6-C6,V1.22,/ARL/events/arrowlake_uncore.json,uncore,,,
+GenuineIntel-6-C6,V1.22,/ARL/events/arrowlake_uncore_experimental.json,uncore experimental,,,
 GenuineIntel-6-C6,V1.1,/ARL/metrics/arrowlake_metrics_lioncove_core.json,metrics,0x40,0x000003,Core
-GenuineIntel-6-CC,V1.08,/PTL/events/pantherlake_darkmont_core.json,hybridcore,0x20,0x000004,Atom
-GenuineIntel-6-CC,V1.08,/PTL/events/pantherlake_cougarcove_core.json,hybridcore,0x40,0x000004,Core
-GenuineIntel-6-CC,V1.08,/PTL/events/pantherlake_uncore.json,uncore,,,
-GenuineIntel-6-CC,V1.08,/PTL/events/pantherlake_uncore_experimental.json,uncore experimental,,,
-GenuineIntel-6-D5,V1.08,/PTL/events/pantherlake_darkmont_core.json,hybridcore,0x20,0x000004,Atom
-GenuineIntel-6-D5,V1.08,/PTL/events/pantherlake_cougarcove_core.json,hybridcore,0x40,0x000004,Core
-GenuineIntel-6-D5,V1.08,/PTL/events/pantherlake_uncore.json,uncore,,,
-GenuineIntel-6-D5,V1.08,/PTL/events/pantherlake_uncore_experimental.json,uncore experimental,,,
-GenuineIntel-6-E5,V1.08,/PTL/events/pantherlake_darkmont_core.json,hybridcore,0x20,0x000004,Atom
-GenuineIntel-6-E5,V1.08,/PTL/events/pantherlake_cougarcove_core.json,hybridcore,0x40,0x000004,Core
-GenuineIntel-6-E5,V1.08,/PTL/events/pantherlake_uncore.json,uncore,,,
-GenuineIntel-6-E5,V1.08,/PTL/events/pantherlake_uncore_experimental.json,uncore experimental,,,
+GenuineIntel-6-CC,V1.10,/PTL/events/pantherlake_darkmont_core.json,hybridcore,0x20,0x000004,Atom
+GenuineIntel-6-CC,V1.10,/PTL/events/pantherlake_cougarcove_core.json,hybridcore,0x40,0x000004,Core
+GenuineIntel-6-CC,V1.10,/PTL/events/pantherlake_uncore.json,uncore,,,
+GenuineIntel-6-CC,V1.10,/PTL/events/pantherlake_uncore_experimental.json,uncore experimental,,,
+GenuineIntel-6-D5,V1.10,/PTL/events/pantherlake_darkmont_core.json,hybridcore,0x20,0x000004,Atom
+GenuineIntel-6-D5,V1.10,/PTL/events/pantherlake_cougarcove_core.json,hybridcore,0x40,0x000004,Core
+GenuineIntel-6-D5,V1.10,/PTL/events/pantherlake_uncore.json,uncore,,,
+GenuineIntel-6-D5,V1.10,/PTL/events/pantherlake_uncore_experimental.json,uncore experimental,,,
+GenuineIntel-6-E5,V1.10,/PTL/events/pantherlake_darkmont_core.json,hybridcore,0x20,0x000004,Atom
+GenuineIntel-6-E5,V1.10,/PTL/events/pantherlake_cougarcove_core.json,hybridcore,0x40,0x000004,Core
+GenuineIntel-6-E5,V1.10,/PTL/events/pantherlake_uncore.json,uncore,,,
+GenuineIntel-6-E5,V1.10,/PTL/events/pantherlake_uncore_experimental.json,uncore experimental,,,
 GenuineIntel-6-DD,V1.04,/CWF/events/clearwaterforest_core.json,core,,,
 GenuineIntel-6-DD,V1.04,/CWF/events/clearwaterforest_uncore.json,uncore,,,
 GenuineIntel-6-DD,V1.04,/CWF/events/clearwaterforest_uncore_experimental.json,uncore experimental,,,
 GenuineIntel-6-DD,V1.0,/CWF/metrics/clearwaterforest_metrics.json,metrics,,,
-GenuineIntel-18-1,V1.05,/NVL/events/novalake_arcticwolf_core.json,hybridcore,0x20,0x000005,Atom
-GenuineIntel-18-1,V1.05,/NVL/events/novalake_coyotecove_core.json,hybridcore,0x40,0x000005,Core
-GenuineIntel-18-1,V1.05,/NVL/events/novalake_uncore.json,uncore,,,
-GenuineIntel-18-3,V1.05,/NVL/events/novalake_arcticwolf_core.json,hybridcore,0x20,0x000005,Atom
-GenuineIntel-18-3,V1.05,/NVL/events/novalake_coyotecove_core.json,hybridcore,0x40,0x000005,Core
-GenuineIntel-18-3,V1.05,/NVL/events/novalake_uncore.json,uncore,,,
-GenuineIntel-19-1,V1.00,/DMR/events/diamondrapids_core.json,core,,,
-GenuineIntel-19-1,V1.00,/DMR/events/diamondrapids_uncore.json,uncore,,,
-GenuineIntel-19-1,V1.00,/DMR/events/diamondrapids_uncore_experimental.json,uncore experimental,,,
+GenuineIntel-18-1,V1.06,/NVL/events/novalake_arcticwolf_core.json,hybridcore,0x20,0x000005,Atom
+GenuineIntel-18-1,V1.06,/NVL/events/novalake_coyotecove_core.json,hybridcore,0x40,0x000005,Core
+GenuineIntel-18-1,V1.06,/NVL/events/novalake_uncore.json,uncore,,,
+GenuineIntel-18-3,V1.06,/NVL/events/novalake_arcticwolf_core.json,hybridcore,0x20,0x000005,Atom
+GenuineIntel-18-3,V1.06,/NVL/events/novalake_coyotecove_core.json,hybridcore,0x40,0x000005,Core
+GenuineIntel-18-3,V1.06,/NVL/events/novalake_uncore.json,uncore,,,
+GenuineIntel-19-1,V1.01,/DMR/events/diamondrapids_core.json,core,,,
+GenuineIntel-19-1,V1.01,/DMR/events/diamondrapids_uncore.json,uncore,,,
+GenuineIntel-19-1,V1.01,/DMR/events/diamondrapids_uncore_experimental.json,uncore experimental,,,
 GenuineIntel-19-1,V1.0,/DMR/metrics/diamondrapids_metrics.json,metrics,,,
