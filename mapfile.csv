@@ -246,9 +246,9 @@ GenuineIntel-6-E5,V1.10,/PTL/events/pantherlake_darkmont_core.json,hybridcore,0x
 GenuineIntel-6-E5,V1.10,/PTL/events/pantherlake_cougarcove_core.json,hybridcore,0x40,0x000004,Core
 GenuineIntel-6-E5,V1.10,/PTL/events/pantherlake_uncore.json,uncore,,,
 GenuineIntel-6-E5,V1.10,/PTL/events/pantherlake_uncore_experimental.json,uncore experimental,,,
-GenuineIntel-6-DD,V1.04,/CWF/events/clearwaterforest_core.json,core,,,
-GenuineIntel-6-DD,V1.04,/CWF/events/clearwaterforest_uncore.json,uncore,,,
-GenuineIntel-6-DD,V1.04,/CWF/events/clearwaterforest_uncore_experimental.json,uncore experimental,,,
+GenuineIntel-6-DD,V1.05,/CWF/events/clearwaterforest_core.json,core,,,
+GenuineIntel-6-DD,V1.05,/CWF/events/clearwaterforest_uncore.json,uncore,,,
+GenuineIntel-6-DD,V1.05,/CWF/events/clearwaterforest_uncore_experimental.json,uncore experimental,,,
 GenuineIntel-6-DD,V1.0,/CWF/metrics/clearwaterforest_metrics.json,metrics,,,
 GenuineIntel-18-1,V1.06,/NVL/events/novalake_arcticwolf_core.json,hybridcore,0x20,0x000005,Atom
 GenuineIntel-18-1,V1.06,/NVL/events/novalake_coyotecove_core.json,hybridcore,0x40,0x000005,Core
