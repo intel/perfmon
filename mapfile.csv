@@ -256,7 +256,7 @@ GenuineIntel-18-1,V1.06,/NVL/events/novalake_uncore.json,uncore,,,
 GenuineIntel-18-3,V1.06,/NVL/events/novalake_arcticwolf_core.json,hybridcore,0x20,0x000005,Atom
 GenuineIntel-18-3,V1.06,/NVL/events/novalake_coyotecove_core.json,hybridcore,0x40,0x000005,Core
 GenuineIntel-18-3,V1.06,/NVL/events/novalake_uncore.json,uncore,,,
-GenuineIntel-19-1,V1.01,/DMR/events/diamondrapids_core.json,core,,,
-GenuineIntel-19-1,V1.01,/DMR/events/diamondrapids_uncore.json,uncore,,,
-GenuineIntel-19-1,V1.01,/DMR/events/diamondrapids_uncore_experimental.json,uncore experimental,,,
+GenuineIntel-19-1,V1.03,/DMR/events/diamondrapids_core.json,core,,,
+GenuineIntel-19-1,V1.03,/DMR/events/diamondrapids_uncore.json,uncore,,,
+GenuineIntel-19-1,V1.03,/DMR/events/diamondrapids_uncore_experimental.json,uncore experimental,,,
 GenuineIntel-19-1,V1.0,/DMR/metrics/diamondrapids_metrics.json,metrics,,,
