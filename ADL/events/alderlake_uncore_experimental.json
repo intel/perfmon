@@ -1,9 +1,9 @@
 {
   "Header": {
     "Copyright": "Copyright (c) 2001 - 2026 Intel Corporation. All rights reserved.",
-    "Info": "Performance Monitoring Events for 12th and 13th Generation Intel(R) Core(TM) Processor - V1.41",
-    "DatePublished": "08/21/2026",
-    "Version": "1.41",
+    "Info": "Performance Monitoring Events for 12th and 13th Generation Intel(R) Core(TM) Processor - V1.42",
+    "DatePublished": "12/08/2026",
+    "Version": "1.42",
     "Legend": ""
   },
   "Events": [
