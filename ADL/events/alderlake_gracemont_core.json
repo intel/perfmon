@@ -1,9 +1,9 @@
 {
   "Header": {
     "Copyright": "Copyright (c) 2001 - 2026 Intel Corporation. All rights reserved.",
-    "Info": "Performance Monitoring Events for 12th and 13th Generation Intel(R) Core(TM) Processor - V1.41",
-    "DatePublished": "08/21/2026",
-    "Version": "1.41",
+    "Info": "Performance Monitoring Events for 12th and 13th Generation Intel(R) Core(TM) Processor - V1.42",
+    "DatePublished": "12/08/2026",
+    "Version": "1.42",
     "Legend": ""
   },
   "Events": [
@@ -3056,6 +3056,31 @@
       "Deprecated": "0",
       "PDISTCounter": "NA",
       "Speculative": "0"
+    },
+    {
+      "EventCode": "0xc3",
+      "UMask": "0x00",
+      "EventName": "MACHINE_CLEARS.ANY",
+      "BriefDescription": "Counts the total number of machine clears for any reason including, but not limited to, memory ordering, memory disambiguation, SMC, and FP assist.",
+      "PublicDescription": "Counts the total number of machine clears for any reason including, but not limited to, memory ordering, memory disambiguation, SMC, and FP assist.",
+      "Counter": "0,1,2,3,4,5",
+      "PEBScounters": "0,1,2,3,4,5",
+      "SampleAfterValue": "20003",
+      "MSRIndex": "0x00",
+      "MSRValue": "0x00",
+      "Precise": "0",
+      "CollectPEBSRecord": "2",
+      "TakenAlone": "0",
+      "CounterMask": "0",
+      "Invert": "0",
+      "EdgeDetect": "0",
+      "Data_LA": "0",
+      "L1_Hit_Indication": "0",
+      "Errata": "null",
+      "Offcore": "0",
+      "Deprecated": "0",
+      "PDISTCounter": "NA",
+      "Speculative": "1"
     },
     {
       "EventCode": "0xc3",

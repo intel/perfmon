@@ -1,9 +1,9 @@
 {
   "Header": {
     "Copyright": "Copyright (c) 2001 - 2026 Intel Corporation. All rights reserved.",
-    "Info": "Performance Monitoring Events for Intel(R) Xeon(R) Next-Gen processor - V1.01",
-    "DatePublished": "11/30/2026",
-    "Version": "1.01",
+    "Info": "Performance Monitoring Events for Intel(R) Xeon(R) Next-Gen processor - V1.03",
+    "DatePublished": "12/08/2026",
+    "Version": "1.03",
     "Legend": ""
   },
   "Events": [
