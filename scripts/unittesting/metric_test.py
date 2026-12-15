@@ -1,5 +1,5 @@
-# Copyright (C) 2022 Google LLC
-# SPDX-License-Identifier: BSD-3-Clause
+#!/usr/bin/env python3
+# SPDX-License-Identifier: (LGPL-2.1 OR BSD-2-Clause)
 import os
 import sys
 import unittest
@@ -12,6 +12,7 @@ sys.path.append(format_converter_dir)
 from metric import Constant
 from metric import Event
 from metric import Expression
+from metric import Function
 from metric import ParsePerfJson
 from metric import RewriteMetricsInTermsOfOthers
 
@@ -69,6 +70,10 @@ class TestMetricExpressions(unittest.TestCase):
     after = before
     self.assertEqual(ParsePerfJson(before).ToPerfJson(), after)
 
+    before = r'a + 3e-12 + b'
+    after = before
+    self.assertEqual(ParsePerfJson(before).ToPerfJson(), after)
+
   def test_ParseAggrNr(self):
     # aggr_nr(event) is the number of units of 'event' in the current
     # aggregation. It must parse as a function, not as an event named
@@ -83,7 +88,6 @@ class TestMetricExpressions(unittest.TestCase):
     # As a divisor, as in the uncore frequency and LLC latency metrics.
     before = 'a / (b / aggr_nr(c))'
     self.assertEqual(ParsePerfJson(before).ToPerfJson(), before)
-
 
   def test_IfElseTests(self):
     # if-else needs rewriting to Select and back.
@@ -175,13 +179,45 @@ class TestMetricExpressions(unittest.TestCase):
     after = 'a'
     self.assertEqual(ParsePerfJson(before).Simplify().ToPerfJson(), after)
 
+    # Constant folding for non-add/sub operators and simplified lhs.
+    self.assertEqual((Constant(2) * Constant(3)).Simplify().ToPerfJson(), '6')
+    self.assertEqual((Constant(6) / Constant(4)).Simplify().ToPerfJson(), '1.5')
+    self.assertEqual((Constant(7) % Constant(4)).Simplify().ToPerfJson(), '3')
+    self.assertEqual((Constant(1) < Constant(2)).Simplify().ToPerfJson(), '1')
+    self.assertEqual((Constant(1) > Constant(2)).Simplify().ToPerfJson(), '0')
+    self.assertEqual((Constant(2) & Constant(3)).Simplify().ToPerfJson(), '1')
+    self.assertEqual((Constant(2) & Constant(0)).Simplify().ToPerfJson(), '0')
+    self.assertEqual((Constant(0) | Constant(5)).Simplify().ToPerfJson(), '1')
+    self.assertEqual((Constant(2) ^ Constant(3)).Simplify().ToPerfJson(), '0')
+    self.assertEqual((Constant(2) ^ Constant(0)).Simplify().ToPerfJson(), '1')
+    # Division by zero should remain unfolded rather than crashing.
+    self.assertEqual((Constant(1) / Constant(0)).Simplify().ToPerfJson(), '1 / 0')
+    # Simplified lhs constant should also fold with non-constant rhs.
+    self.assertEqual(ParsePerfJson('(0 if 1 else b) + a').Simplify().ToPerfJson(), 'a')
+    self.assertEqual(ParsePerfJson('(1 if 1 else b) * a').Simplify().ToPerfJson(), 'a')
+
+    # Constant folding in Function.Simplify().
+    self.assertEqual(ParsePerfJson('d_ratio(6, 4)').Simplify().ToPerfJson(), '1.5')
+    self.assertEqual(ParsePerfJson('d_ratio(6, 0)').Simplify().ToPerfJson(), '0')
+    self.assertEqual(ParsePerfJson('min(3, 5)').Simplify().ToPerfJson(), '3')
+    self.assertEqual(ParsePerfJson('max(3, 5)').Simplify().ToPerfJson(), '5')
+
+  def test_FunctionEquals(self):
+    f1 = Function('f', Event('a'))
+    f2 = Function('f', Event('a'), Event('b'))
+    self.assertFalse(f1.Equals(f2))
+    self.assertFalse(f2.Equals(f1))
+    self.assertTrue(f1.Equals(Function('f', Event('a'))))
+    self.assertTrue(f2.Equals(Function('f', Event('a'), Event('b'))))
+
   def test_RewriteMetricsInTermsOfOthers(self):
     Expression.__eq__ = lambda e1, e2: e1.Equals(e2)
-    before = [('m1', ParsePerfJson('a + b + c + d')),
-              ('m2', ParsePerfJson('a + b + c'))]
-    after = {'m1': ParsePerfJson('m2 + d')}
+    before = [('cpu', 'm1', ParsePerfJson('a + b + c + d')),
+              ('cpu', 'm2', ParsePerfJson('a + b + c'))]
+    after = {('cpu', 'm1'): ParsePerfJson('m2 + d')}
     self.assertEqual(RewriteMetricsInTermsOfOthers(before), after)
     Expression.__eq__ = None
+
 
 if __name__ == '__main__':
   unittest.main()
