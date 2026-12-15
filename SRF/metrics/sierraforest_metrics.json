@@ -902,7 +902,7 @@
       "MetricName": "iio_bandwidth_read",
       "LegacyName": "metric_IIO_bandwidth_read (MB/sec)",
       "Level": 1,
-      "BriefDescription": "Bandwidth observed by the integrated I/O traffic contoller (IIO) of IO reads that are initiated by end device controllers that are requesting memory from the CPU.",
+      "BriefDescription": "Bandwidth observed by the integrated I/O traffic controller (IIO) of IO reads that are initiated by end device controllers that are requesting memory from the CPU.",
       "UnitOfMeasure": "MB/sec",
       "Events": [
         {

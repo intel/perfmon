@@ -496,6 +496,13 @@ class PerfmonJsonEvent:
 
         if "PDISTCounter" in jd:
             pdist_counter = jd.get('PDISTCounter').strip()
+            # Only advertise PDIST counters the event can be scheduled on.
+            # Indices >= 32 are fixed counters (e.g. INST_RETIRED.PREC_DIST).
+            if re.fullmatch(r'\d+(,\d+)*', self.counter) and \
+               re.fullmatch(r'\d+(,\d+)*', pdist_counter):
+                counters = set(self.counter.split(','))
+                pdist_counter = ','.join(
+                    c for c in pdist_counter.split(',') if c in counters or int(c) >= 32)
             is_precise = bool(self.pebs) or jd.get('Precise') == '1'
             if pdist_counter.lower() not in ('', 'na', 'null') and (is_precise or pdist_counter != '0'):
                 if self.public_description:

@@ -351,6 +351,38 @@ class TestModel(unittest.TestCase):
         }, False).to_perf_json()
         self.assertIn('Available PDIST counters: 0', pebs_ev['PublicDescription'])
 
+    def test_pdist_counters_limited_to_event_counters(self):
+        """PDIST counters outside the event's Counter list aren't advertised."""
+        def pdist_desc(counter, pdist):
+            return PerfmonJsonEvent('MTL', 'cpu_core', {
+                'EventName': 'MEM_TRANS_RETIRED.LOAD_LATENCY_GT_4',
+                'EventCode': '0xCD',
+                'UMask': '0x01',
+                'Precise': '1',
+                'PDISTCounter': pdist,
+                'Counter': counter,
+                'BriefDescription': 'Load latency',
+                'PublicDescription': 'Load latency event.',
+            }, False).to_perf_json().get('PublicDescription', '')
+
+        # Counter 0 is excluded (glc constraint 0xfe), so PDIST 0 is dropped.
+        self.assertNotIn('PDIST', pdist_desc('1,2,3,4,5,6,7', '0'))
+        self.assertNotIn('PDIST', pdist_desc('2,3,4,5,6,7,8,9', '0,1'))
+        self.assertIn('Available PDIST counters: 1', pdist_desc('1,2,3', '0,1'))
+        self.assertIn('Available PDIST counters: 0,1', pdist_desc('0,1,2,3', '0,1'))
+        # Fixed counter PDIST indices (>= 32) are kept.
+        fixed = PerfmonJsonEvent('SPR', 'cpu', {
+            'EventName': 'INST_RETIRED.PREC_DIST',
+            'EventCode': '0x00',
+            'UMask': '0x01',
+            'Precise': '1',
+            'PDISTCounter': '32',
+            'Counter': 'Fixed counter 0',
+            'BriefDescription': 'Precise instructions',
+            'PublicDescription': 'Precise instructions retired.',
+        }, False).to_perf_json()
+        self.assertIn('Available PDIST counters: 32', fixed['PublicDescription'])
+
     def test_cstate_and_count_counters(self):
         """cstate_json matches cstate.c (including module cstates) and count_counters stores strings."""
         for short in ('SRF', 'CWF', 'DMR'):
