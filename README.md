@@ -446,13 +446,16 @@ This field lists the known bugs that apply to the events. For the latest errata 
 | IVB | [Desktop 3rd Generation Intel&reg; Core&trade; Processor Family Specification Update (Doc. #326766)](https://www.intel.com/content/dam/www/public/us/en/documents/specification-updates/3rd-gen-core-desktop-specification-update.pdf) |
 | LNL | [Intel&reg; Core&trade; Ultra 200V Series Processors Specification Update (Doc. #827538)](https://cdrdv2.intel.com/v1/dl/getContent/827538?explicitVersion=true) |
 | MTL | [Intel&reg; Core&trade; Ultra Processor Specification Update (Doc. #792254)](https://cdrdv2.intel.com/v1/dl/getContent/792254?explicitVersion=true) |
+| PTL | [Intel&reg; Core&trade; Ultra (Series 3) and Intel&reg; Arc&trade; G3 Processors Specification Update (Doc. #869992)](https://cdrdv2.intel.com/v1/dl/getContent/869992?explicitVersion=true) |
 | RPL[^rpl_footnote] | [13th Generation Intel&reg; Core&trade;, 14th Generation Intel&reg; Core&trade; Processor Specification Update (Doc. #740518)](https://cdrdv2.intel.com/v1/dl/getContent/740518?explicitVersion=true) |
 | SKX | [Intel&reg; Xeon&reg; Processor Scalable Family Specification Update (Doc. #336065)](https://cdrdv2.intel.com/v1/dl/getContent/336065?explicitVersion=true) |
 | SPR | [4th Gen Intel&reg; Xeon&reg; Processor Scalable Family Specification Update (Doc. #772415)](https://cdrdv2.intel.com/v1/dl/getContent/772415?explicitVersion=true) |
 | SRF | [Intel&reg; Xeon&reg; 6700-Series Processor with E-Cores Specification Update (Doc. #820922)](https://cdrdv2.intel.com/v1/dl/getContent/820922?explicitVersion=true) |
 | TGL | [11th Generation Intel&reg; Core&trade; Processor Specification Update (Doc. #631123)](https://cdrdv2.intel.com/v1/dl/getContent/631123?explicitVersion=true) |
+| WCL[^wcl_footnote] | [Intel&reg; Core&trade; Processors (Series 3) Specification Update (Doc. #914196)](https://edc.intel.com/content/www/us/en/design/products-and-solutions/processors-and-chipsets/wildcat-lake-u/core-processors-series-3-specification-update/errata-details/) |
 
 [^rpl_footnote]: Raptor Lake device IDs are mapped to Alder Lake event files. See `mapfile.csv`.
+[^wcl_footnote]: Wildcat Lake device IDs are mapped to Panther Lake event files. See `mapfile.csv`.
 
 ### Offcore
 This field is specific to the json format. There is only 1 file for core and offcore events in this format. This field is set to 1 for offcore events
